@@ -1041,57 +1041,74 @@ export const FeaturesSection = ({ lang }: { lang: string }) => {
               ]
             }
           },
-          { 
-            category: 'stock',
-            icon: <Shield size={28} />, 
-            title: 'AI Confidence Score', 
-            desc: '0-100% multi-dimensional risk assessment with 5-star rating for smarter decisions.', 
-            gradient: 'linear-gradient(135deg, #FA709A 0%, #FEE140 100%)',
-            linkTo: 'watchlist',
-            detailed: {
-              description: 'AI Confidence Score is a multi-dimensional assessment system combining technical indicators, fundamentals, and market sentiment. In your watchlist, every stock displays real-time RSI, MACD, and trend signals, giving you a one-glance view of all your holdings.',
-              features: [
-                '📊 Real-time RSI(14) - Oversold/Overbought signals at a glance',
-                '📈 MACD Momentum - Bullish/Bearish trend signals',
-                '🎯 Buy/Sell/Hold Signals - 🟢 Green BUY / 🔴 Red SELL / ⚪ Gray HOLD',
-                '📋 Watchlist Integration - All stocks consolidated view',
-                '📊 Price & Change - Real-time prices and percentages',
-                '📈 Trend Indicators - Uptrend/Downtrend/Sideways icons'
-              ],
-              watchlistBenefits: [
-                '⭐ One page view of all your holdings',
-                '⏱️ Save time - no need to check each stock individually',
-                '🎯 Quick decisions - signals at a glance',
-                '📊 Multi-dimensional analysis - RSI, MACD, Trend combined'
-              ],
-              bestPractices: [
-                'Add your stocks to the watchlist',
-                'Regularly check watchlist for signal changes',
-                '🟢 Green (RSI < 30) - Consider BUY',
-                '🔴 Red (RSI > 70) - Consider SELL',
-                '⚪ Gray (RSI 30-70) - HOLD and observe'
-              ],
-              steps: [
-                'Click "⭐ Watchlist" button',
-                'View real-time signals for all holdings',
-                'Click any stock for complete analysis report',
-                'Make decisions based on signals',
-                'Refresh regularly for updated data'
-              ],
-              tips: [
-                '💡 Green 🟢 = RSI below 30 (Oversold) - Consider BUY',
-                '💡 Red 🔴 = RSI above 70 (Overbought) - Consider SELL',
-                '💡 Gray ⚪ = RSI 30-70 (Neutral) - HOLD',
-                '💡 Click any stock for full analysis',
-                '💡 Supports HK, TW, and US markets'
-              ],
-              limitations: [
-                'Data from public market sources with ~15 min delay',
-                'AI signals for reference only, not investment advice',
-                'RSI and MACD are technical indicators - combine with other factors'
-              ]
-            }
-          },
+          // In the features array, find the AI Confidence Score entry and replace the detailed object:
+
+{ 
+  category: 'stock',
+  icon: <Shield size={28} />, 
+  title: 'AI Confidence Score', 
+  desc: '0-100% multi-dimensional risk assessment with 5-star rating for smarter decisions.', 
+  gradient: 'linear-gradient(135deg, #FA709A 0%, #FEE140 100%)',
+  linkTo: 'watchlist',
+  detailed: {
+    description: 'VibeAi Score Engine - A comprehensive 7-category scoring system that evaluates stocks across Trend, Momentum, Volume, Valuation, Fundamentals, Risk, and Market/Sector performance. Each category is weighted to provide a final score out of 100.',
+    features: [
+      '📊 7-Category Scoring System - Comprehensive stock evaluation',
+      '📈 Trend (20%) - Price vs MA50/MA200, trend direction',
+      '⚡ Momentum (15%) - RSI, MACD, price momentum (ROC)',
+      '📊 Volume (15%) - Volume vs average, price-volume confirmation',
+      '💰 Valuation (15%) - P/E, PEG, EV/EBITDA analysis',
+      '📈 Fundamentals (20%) - Revenue growth, profit margin, ROIC, debt/equity',
+      '🛡️ Risk (5%) - Beta, volatility, drawdown assessment',
+      '🌍 Market/Sector (10%) - Relative performance vs market'
+    ],
+    scoringBreakdown: {
+      title: '📊 Scoring Thresholds',
+      thresholds: [
+        { score: '80-100', recommendation: 'STRONG BUY 🟢', risk: 'Low', description: 'Excellent across all categories - strong buy signal' },
+        { score: '65-79', recommendation: 'BUY 🟢', risk: 'Low-Moderate', description: 'Good fundamentals and technicals - buy signal' },
+        { score: '50-64', recommendation: 'HOLD 🟡', risk: 'Moderate', description: 'Neutral - wait for better entry point' },
+        { score: '35-49', recommendation: 'SELL 🔴', risk: 'High', description: 'Weak fundamentals or technicals - consider selling' },
+        { score: '0-34', recommendation: 'STRONG SELL 🔴', risk: 'Very High', description: 'Poor performance across multiple categories - strong sell signal' }
+      ]
+    },
+    watchlistBenefits: [
+      '⭐ See scores for all your holdings in one view',
+      '⏱️ Make faster, data-driven decisions',
+      '🎯 Clear BUY/HOLD/SELL recommendations',
+      '📊 Understand which categories are driving the score',
+      '🔄 Scores update with each analysis'
+    ],
+    bestPractices: [
+      'View the Stock Score Engine above each analysis report',
+      'Check individual category scores to identify strengths/weaknesses',
+      '🟢 Score 65+ = BUY signal',
+      '🟡 Score 50-64 = HOLD signal', 
+      '🔴 Score below 50 = SELL or STRONG SELL signal',
+      'Combine with the detailed report for deeper insights'
+    ],
+    steps: [
+      'Run stock analysis for any symbol',
+      'View the "VibeAi Score Engine" card above the report',
+      'See total score and individual category breakdowns',
+      'Read the AI-generated analysis summary',
+      'Use the recommendation to guide your decision'
+    ],
+    tips: [
+      '💡 Green bars (80%+) = Strong category performance',
+      '💡 Yellow bars (60-79%) = Moderate performance',
+      '💡 Red bars (below 60%) = Weak performance - needs attention',
+      '💡 Click any category in the feature card for details',
+      '💡 Scores are calculated using real-time market data'
+    ],
+    limitations: [
+      'Scoring uses publicly available market data (~15 min delay)',
+      'AI recommendations are for reference only - not investment advice',
+      'Fundamentals data may be limited for some stocks',
+      'Some categories may show 0 if data is unavailable'
+    ]
+  }
+},
           // Global & Experience Features
           { 
             category: 'core',

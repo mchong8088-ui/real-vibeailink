@@ -92,7 +92,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         contact: '聯絡我們',
         welcome: '歡迎',
         financeText: '金融與市場分析',
-        description: '我哋係 Michael 同 Teresa，金融專員同數據分析助手。'
+        description: '我哋係 Michael 同 Sofia，金融專員同數據分析助手。'
       };
     } else if (langKey === 'Simplified Chinese') {
       return {
@@ -107,7 +107,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         contact: '联系我们',
         welcome: '欢迎',
         financeText: '金融与市场分析',
-        description: '我们是 Michael 和 Teresa，金融专员和数据分析助手。'
+        description: '我们是 Michael 和 Sofia，金融专员和数据分析助手。'
       };
     } else {
       return {
@@ -122,7 +122,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         contact: 'Contact',
         welcome: 'Welcome',
         financeText: 'Finance & Market Analysis',
-        description: 'We are Michael and Teresa, finance specialist and data analysis assistant.'
+        description: 'We are Michael and Sofia, finance specialist and data analysis assistant.'
       };
     }
   };
@@ -391,7 +391,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
           <img src="/avatars/michael_teresa.jpg" alt="Michael & Teresa" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         </div>
 
-        <h2 style={{ fontSize: '24px', fontWeight: 'bold', color: '#1F2937', margin: '0 0 8px 0', textAlign: 'center' }}>Michael & Teresa</h2>
+        <h2 style={{ fontSize: '24px', fontWeight: 'bold', color: '#1F2937', margin: '0 0 8px 0', textAlign: 'center' }}>Michael & Sofia</h2>
         <p style={{ fontSize: '14px', color: '#2563EB', fontWeight: '600', margin: '0 0 4px 0', textAlign: 'center' }}>{t.financeText}</p>
         <p style={{ fontSize: '13px', color: '#6B7280', margin: '0 0 32px 0', textAlign: 'center', lineHeight: 1.4, padding: '0 20px' }}>{t.description}</p>
 

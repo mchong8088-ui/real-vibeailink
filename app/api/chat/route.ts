@@ -6,6 +6,7 @@ import { detectStock, isQuestion, STOCK_ALIASES } from '@/app/lib/market/stockDe
 import { getFundamentals } from '@/app/lib/market/fundamentals';
 import { getNews } from '@/app/lib/market/news';
 import { getSentiment, analyzeTextSentiment } from '@/app/lib/market/sentiment';
+import { StockScoreEngine } from '@/app/lib/stock/StockScoreEngine';
 
 // Get Chinese name from STOCK_ALIASES dynamically
 function getChineseNameFromSymbol(symbol: string): string | null {
@@ -173,14 +174,19 @@ function determineTrend(prices: number[]): string {
 
 async function fetchRealStockData(symbol: string) {
   try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=3mo`;
+    // Add cache-busting parameter to prevent stale data
+    const cacheBuster = Date.now();
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=3mo&cache=${cacheBuster}`;
     console.log(`📊 Fetching: ${url}`);
     
     const res = await fetch(url, { 
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache"
       },
-      next: { revalidate: 60 } 
+      // Remove caching - always fetch fresh
+      cache: 'no-store'
     });
     
     if (!res.ok) {
@@ -204,33 +210,61 @@ async function fetchRealStockData(symbol: string) {
       return null;
     }
     
-    const price = meta.regularMarketPrice || validCloses[validCloses.length - 1] || 0;
+    // ── IMPROVED: Get the MOST RECENT price ──
+    // Priority 1: regularMarketPrice from meta (most up-to-date)
+    let price = meta.regularMarketPrice || null;
+    console.log(`📊 ${symbol}: meta.regularMarketPrice = ${price}`);
     
-    // FIX: Use the same logic as watchlist - prioritize the second last close
+    // Priority 2: If not available, use the last valid close
+    if (!price || price <= 0) {
+      price = validCloses[validCloses.length - 1];
+      console.log(`📊 ${symbol}: Using last valid close as price: ${price}`);
+    }
+    
+    // Priority 3: If still not, use meta.previousClose (this is yesterday's close)
+    if (!price || price <= 0) {
+      price = meta.previousClose || meta.regularMarketPreviousClose || null;
+      console.log(`📊 ${symbol}: Using previousClose as price: ${price}`);
+    }
+    
+    // ── IMPROVED: Get the PREVIOUS CLOSE correctly ──
     let prevClose = null;
     
-    // Method 1: Use the second last close from the data array (MOST RELIABLE)
-    if (validCloses.length >= 2) {
-      prevClose = validCloses[validCloses.length - 2];
-      console.log(`📊 ${symbol}: Using second last close as previous: ${prevClose}`);
-    }
+    // Priority 1: Use meta.previousClose (this is the official previous day's close)
+    prevClose = meta.previousClose || meta.regularMarketPreviousClose || meta.chartPreviousClose || null;
+    console.log(`📊 ${symbol}: meta.previousClose = ${prevClose}`);
     
-    // Method 2: If that fails, try meta.previousClose
+    // Priority 2: If not available, use the second last close from historical data
     if (!prevClose || prevClose <= 0) {
-      prevClose = meta.regularMarketPreviousClose || meta.previousClose || meta.chartPreviousClose || null;
-      console.log(`📊 ${symbol}: Using meta previous close: ${prevClose}`);
+      if (validCloses.length >= 2) {
+        prevClose = validCloses[validCloses.length - 2];
+        console.log(`📊 ${symbol}: Using second last close as previous: ${prevClose}`);
+      }
     }
     
-    // Method 3: If still no valid previous close, use current price (0% change)
+    // Priority 3: If still no valid previous close, use the first valid close
+    if (!prevClose || prevClose <= 0) {
+      if (validCloses.length > 0) {
+        prevClose = validCloses[0];
+        console.log(`📊 ${symbol}: Using first valid close as previous: ${prevClose}`);
+      }
+    }
+    
+    // Priority 4: Fallback to current price (0% change)
     if (!prevClose || prevClose <= 0) {
       prevClose = price;
       console.log(`📊 ${symbol}: Using current price as previous (fallback)`);
     }
     
+    // Calculate change based on the most accurate data
     const change = price - prevClose;
-    const changePercent = prevClose ? (change / prevClose) * 100 : 0;
+    const changePercent = prevClose && prevClose > 0 ? (change / prevClose) * 100 : 0;
+    
     const dayLow = meta.regularMarketDayLow || null;
     const dayHigh = meta.regularMarketDayHigh || null;
+    
+    // Log the price data for debugging
+    console.log(`✅ ${symbol}: Price: ${price}, Previous: ${prevClose}, Change: ${changePercent.toFixed(2)}%`);
     
     const rsi = calculateRSI(validCloses);
     const macd = calculateMACD(validCloses);
@@ -439,7 +473,6 @@ function generateSummary(content: string, maxLength: number = 300): string {
 }
 
 // Function to generate AI summary of news content
-// Function to generate AI summary of news content
 async function generateAISummary(content: string, title: string, language: string): Promise<string> {
   try {
     // Try to use AI gateway if available, otherwise fallback to extractive summary
@@ -521,7 +554,7 @@ async function extractUserContent(userContent: string, targetLang: string): Prom
   };
 }
 
-function generateSpecificAnalysis(stockData: any, fundamentals: any, symbol: string, language: string): {
+function generateSpecificAnalysis(stockData: any, fundamentals: any, symbol: string, language: string, stockScore?: any): {
   stockQuality: 'excellent' | 'good' | 'average' | 'poor' | 'very-poor';
   qualityReason: string;
   specificBullishFactors: string[];
@@ -757,194 +790,160 @@ function generateSpecificAnalysis(stockData: any, fundamentals: any, symbol: str
     stockQuality = 'poor';
   }
   
-  // Recommendation
+  // ── Recommendation using Stock Score Engine if available ──
   let specificRecommendation = '';
   let targetPrice = price;
   let stopLoss = price;
   
-  if (stockQuality === 'very-poor') {
-    specificRecommendation = language === 'Traditional Chinese' ? '強烈建議：避開此股票，風險極高，不適合長線持有' :
-                              language === 'Simplified Chinese' ? '强烈建议：避开此股票，风险极高，不适合长线持有' :
-                              'STRONG AVOID: Extremely high risk, not suitable for long-term holding';
-    targetPrice = price * 0.9;
-    stopLoss = price * 0.85;
-  } else if (stockQuality === 'poor') {
-    specificRecommendation = language === 'Traditional Chinese' ? '建議：謹慎操作，僅適合短線投機，嚴格控制止蝕' :
-                              language === 'Simplified Chinese' ? '建议：谨慎操作，仅适合短线投机，严格控制止损' :
-                              'CAUTION: Speculative only, strict stop loss required';
-    targetPrice = price * 1.05;
-    stopLoss = price * 0.92;
-  } else if (rsi !== null && rsi < 30) {
-    specificRecommendation = language === 'Traditional Chinese' ? '建議：超賣區間，可小注買入博反彈，嚴守止蝕' :
-                              language === 'Simplified Chinese' ? '建议：超卖区间，可小注买入博反弹，严守止损' :
-                              'BUY on dips: Oversold zone, accumulate gradually with stop loss';
-    targetPrice = price * 1.12;
-    stopLoss = price * 0.92;
-  } else if (rsi !== null && rsi > 70) {
-    specificRecommendation = language === 'Traditional Chinese' ? '建議：超買區間，分批獲利，不宜追高' :
-                              language === 'Simplified Chinese' ? '建议：超买区间，分批获利，不宜追高' :
-                              'TAKE PROFIT: Overbought zone, reduce position gradually';
-    targetPrice = price * 1.03;
-    stopLoss = price * 0.96;
-  } else if (stockQuality === 'excellent' || stockQuality === 'good') {
-    specificRecommendation = language === 'Traditional Chinese' ? '建議：基本面良好，可長期持有，逢低買入' :
-                              language === 'Simplified Chinese' ? '建议：基本面良好，可长期持有，逢低买入' :
-                              'ACCUMULATE: Strong fundamentals, suitable for long-term holding';
-    targetPrice = price * 1.15;
-    stopLoss = price * 0.92;
+  // Use Stock Score Engine recommendation if available
+  if (stockScore && stockScore.recommendation) {
+    const rec = stockScore.recommendation;
+    
+    if (rec === 'STRONG BUY') {
+      specificRecommendation = language === 'Traditional Chinese' ? '強烈建議：買入，基本面與技術面俱佳' :
+                                language === 'Simplified Chinese' ? '强烈建议：买入，基本面与技术面俱佳' :
+                                'STRONG BUY: Excellent fundamentals and technicals';
+      targetPrice = price * 1.18;
+      stopLoss = price * 0.90;
+    } else if (rec === 'BUY') {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：買入，估值合理，具增長潛力' :
+                                language === 'Simplified Chinese' ? '建议：买入，估值合理，具增长潜力' :
+                                'BUY: Reasonable valuation with growth potential';
+      targetPrice = price * 1.15;
+      stopLoss = price * 0.92;
+    } else if (rec === 'HOLD') {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：持有觀望，等待更明確信號' :
+                                language === 'Simplified Chinese' ? '建议：持有观望，等待更明确信号' :
+                                'HOLD: Wait for clearer signals';
+      targetPrice = price * 1.08;
+      stopLoss = price * 0.94;
+    } else if (rec === 'SELL') {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：減持或賣出，風險回報比不佳' :
+                                language === 'Simplified Chinese' ? '建议：减持或卖出，风险回报比不佳' :
+                                'SELL: Poor risk/reward ratio';
+      targetPrice = price * 1.05;
+      stopLoss = price * 0.96;
+    } else if (rec === 'STRONG SELL') {
+      specificRecommendation = language === 'Traditional Chinese' ? '強烈建議：賣出，多項指標表現疲弱' :
+                                language === 'Simplified Chinese' ? '强烈建议：卖出，多项指标表现疲弱' :
+                                'STRONG SELL: Multiple weak indicators';
+      targetPrice = price * 0.95;
+      stopLoss = price * 0.85;
+    }
   } else {
-    specificRecommendation = language === 'Traditional Chinese' ? '建議：持有觀望，等待更明確信號' :
-                              language === 'Simplified Chinese' ? '建议：持有观望，等待更明确信号' :
-                              'HOLD: Wait for clearer signals';
-    targetPrice = price * 1.08;
-    stopLoss = price * 0.94;
+    // Fallback to original logic if no stockScore
+    if (stockQuality === 'very-poor') {
+      specificRecommendation = language === 'Traditional Chinese' ? '強烈建議：避開此股票，風險極高，不適合長線持有' :
+                                language === 'Simplified Chinese' ? '强烈建议：避开此股票，风险极高，不适合长线持有' :
+                                'STRONG AVOID: Extremely high risk, not suitable for long-term holding';
+      targetPrice = price * 0.9;
+      stopLoss = price * 0.85;
+    } else if (stockQuality === 'poor') {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：謹慎操作，僅適合短線投機，嚴格控制止蝕' :
+                                language === 'Simplified Chinese' ? '建议：谨慎操作，仅适合短线投机，严格控制止损' :
+                                'CAUTION: Speculative only, strict stop loss required';
+      targetPrice = price * 1.05;
+      stopLoss = price * 0.92;
+    } else if (rsi !== null && rsi < 30) {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：超賣區間，可小注買入博反彈，嚴守止蝕' :
+                                language === 'Simplified Chinese' ? '建议：超卖区间，可小注买入博反弹，严守止损' :
+                                'BUY on dips: Oversold zone, accumulate gradually with stop loss';
+      targetPrice = price * 1.12;
+      stopLoss = price * 0.92;
+    } else if (rsi !== null && rsi > 70) {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：超買區間，分批獲利，不宜追高' :
+                                language === 'Simplified Chinese' ? '建议：超买区间，分批获利，不宜追高' :
+                                'TAKE PROFIT: Overbought zone, reduce position gradually';
+      targetPrice = price * 1.03;
+      stopLoss = price * 0.96;
+    } else if (stockQuality === 'excellent' || stockQuality === 'good') {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：基本面良好，可長期持有，逢低買入' :
+                                language === 'Simplified Chinese' ? '建议：基本面良好，可长期持有，逢低买入' :
+                                'ACCUMULATE: Strong fundamentals, suitable for long-term holding';
+      targetPrice = price * 1.15;
+      stopLoss = price * 0.92;
+    } else {
+      specificRecommendation = language === 'Traditional Chinese' ? '建議：持有觀望，等待更明確信號' :
+                                language === 'Simplified Chinese' ? '建议：持有观望，等待更明确信号' :
+                                'HOLD: Wait for clearer signals';
+      targetPrice = price * 1.08;
+      stopLoss = price * 0.94;
+    }
   }
   
-  // Confidence score - UPDATED with cap at 95%
+  // ── Confidence Score using Stock Score Engine ──
   let confidenceScore = 50;
-  
-  let technicalScore = 0;
-  if (trend === 'Uptrend' && macd === 'Bullish') {
-    technicalScore += 25;
-  } else if (trend === 'Uptrend' && macd === 'Bearish') {
-    technicalScore += 5;
-  } else if (trend === 'Downtrend' && macd === 'Bearish') {
-    technicalScore -= 30;
-  } else if (trend === 'Downtrend' && macd === 'Bullish') {
-    technicalScore -= 10;
-  } else if (trend === 'Uptrend') {
-    technicalScore += 15;
-  } else if (trend === 'Downtrend') {
-    technicalScore -= 20;
-  }
-  
-  if (rsi !== null) {
-    if (rsi >= 40 && rsi <= 60) {
-      technicalScore += 10;
-    } else if (rsi >= 30 && rsi <= 70) {
-      technicalScore += 5;
-    } else if (rsi < 25) {
-      technicalScore -= 20;
-    } else if (rsi > 75) {
-      technicalScore -= 20;
-    } else if (rsi < 30) {
-      technicalScore -= 10;
-    } else if (rsi > 70) {
-      technicalScore -= 15;
-    }
-  }
-  
-  confidenceScore += technicalScore;
-  
-  let fundamentalScore = 0;
-  
-  if (pe !== null) {
-    if (pe >= 10 && pe <= 20) {
-      fundamentalScore += 15;
-    } else if (pe > 20 && pe <= 30) {
-      fundamentalScore += 10;
-    } else if (pe > 30 && pe <= 45) {
-      fundamentalScore += 0;
-    } else if (pe > 45 && pe <= 60) {
-      fundamentalScore -= 10;
-    } else if (pe > 60) {
-      fundamentalScore -= 20;
-    } else if (pe < 10 && pe > 0) {
-      fundamentalScore += 10;
-    } else if (pe < 0) {
-      fundamentalScore -= 25;
-    }
-  }
-  
-  if (revenueGrowth !== null) {
-    if (revenueGrowth > 25) {
-      fundamentalScore += 20;
-    } else if (revenueGrowth > 15) {
-      fundamentalScore += 12;
-    } else if (revenueGrowth > 8) {
-      fundamentalScore += 5;
-    } else if (revenueGrowth > 0) {
-      fundamentalScore += 0;
-    } else if (revenueGrowth < 0 && revenueGrowth >= -10) {
-      fundamentalScore -= 15;
-    } else if (revenueGrowth < -10) {
-      fundamentalScore -= 25;
-    }
-  }
-  
-  if (profitMargin !== null) {
-    if (profitMargin > 25) {
-      fundamentalScore += 15;
-    } else if (profitMargin > 15) {
-      fundamentalScore += 10;
-    } else if (profitMargin > 8) {
-      fundamentalScore += 5;
-    } else if (profitMargin > 0) {
-      fundamentalScore -= 5;
-    } else if (profitMargin < 0) {
-      fundamentalScore -= 25;
-    }
-  }
-  
-  if (debtRatio !== null) {
-    if (debtRatio < 30) {
-      fundamentalScore += 10;
-    } else if (debtRatio < 50) {
-      fundamentalScore += 5;
-    } else if (debtRatio > 70) {
-      fundamentalScore -= 20;
-    } else if (debtRatio > 50) {
-      fundamentalScore -= 10;
-    }
-  }
-  
-  confidenceScore += fundamentalScore;
-  
-  if (volatility !== null) {
-    if (volatility > 0.6) {
-      confidenceScore -= 20;
-    } else if (volatility > 0.45) {
-      confidenceScore -= 12;
-    } else if (volatility > 0.3) {
-      confidenceScore -= 5;
-    } else if (volatility < 0.2) {
-      confidenceScore += 5;
-    }
-  }
-  
-  if (stockQuality === 'excellent') {
-    confidenceScore += 5;
-  } else if (stockQuality === 'good') {
-    confidenceScore += 0;
-  } else if (stockQuality === 'average') {
-    confidenceScore -= 5;
-  } else if (stockQuality === 'poor') {
-    confidenceScore -= 15;
-  } else if (stockQuality === 'very-poor') {
-    confidenceScore -= 25;
-  }
-  
-  confidenceScore = Math.min(95, confidenceScore);
-  confidenceScore = Math.max(15, confidenceScore);
-  confidenceScore = Math.round(confidenceScore);
-  
   let confidenceRating = '';
   let confidenceEmoji = '';
-  if (confidenceScore >= 85) {
-    confidenceRating = language === 'Traditional Chinese' ? '非常高' : language === 'Simplified Chinese' ? '非常高' : 'Very High';
-    confidenceEmoji = '⭐⭐⭐⭐⭐';
-  } else if (confidenceScore >= 70) {
-    confidenceRating = language === 'Traditional Chinese' ? '高' : language === 'Simplified Chinese' ? '高' : 'High';
-    confidenceEmoji = '⭐⭐⭐⭐';
-  } else if (confidenceScore >= 50) {
-    confidenceRating = language === 'Traditional Chinese' ? '中等' : language === 'Simplified Chinese' ? '中等' : 'Medium';
-    confidenceEmoji = '⭐⭐⭐';
-  } else if (confidenceScore >= 35) {
-    confidenceRating = language === 'Traditional Chinese' ? '低' : language === 'Simplified Chinese' ? '低' : 'Low';
-    confidenceEmoji = '⭐⭐';
+  
+  if (stockScore && stockScore.totalScore) {
+    // Use the Stock Score Engine score
+    confidenceScore = stockScore.totalScore;
+    
+    // Map score to rating
+    if (confidenceScore >= 80) {
+      confidenceRating = language === 'Traditional Chinese' ? '非常高' : 
+                         language === 'Simplified Chinese' ? '非常高' : 
+                         'Very High';
+      confidenceEmoji = '⭐⭐⭐⭐⭐';
+    } else if (confidenceScore >= 65) {
+      confidenceRating = language === 'Traditional Chinese' ? '高' : 
+                         language === 'Simplified Chinese' ? '高' : 
+                         'High';
+      confidenceEmoji = '⭐⭐⭐⭐';
+    } else if (confidenceScore >= 50) {
+      confidenceRating = language === 'Traditional Chinese' ? '中等' : 
+                         language === 'Simplified Chinese' ? '中等' : 
+                         'Medium';
+      confidenceEmoji = '⭐⭐⭐';
+    } else if (confidenceScore >= 35) {
+      confidenceRating = language === 'Traditional Chinese' ? '低' : 
+                         language === 'Simplified Chinese' ? '低' : 
+                         'Low';
+      confidenceEmoji = '⭐⭐';
+    } else {
+      confidenceRating = language === 'Traditional Chinese' ? '極低' : 
+                         language === 'Simplified Chinese' ? '极低' : 
+                         'Very Low';
+      confidenceEmoji = '⭐';
+    }
   } else {
-    confidenceRating = language === 'Traditional Chinese' ? '極低' : language === 'Simplified Chinese' ? '极低' : 'Very Low';
-    confidenceEmoji = '⭐';
+    // Fallback: calculate confidence score from quality score
+    let baseScore = 50;
+    if (stockQuality === 'excellent') baseScore = 80;
+    else if (stockQuality === 'good') baseScore = 65;
+    else if (stockQuality === 'average') baseScore = 50;
+    else if (stockQuality === 'poor') baseScore = 35;
+    else if (stockQuality === 'very-poor') baseScore = 20;
+    
+    confidenceScore = baseScore;
+    
+    if (confidenceScore >= 80) {
+      confidenceRating = language === 'Traditional Chinese' ? '非常高' : 
+                         language === 'Simplified Chinese' ? '非常高' : 
+                         'Very High';
+      confidenceEmoji = '⭐⭐⭐⭐⭐';
+    } else if (confidenceScore >= 65) {
+      confidenceRating = language === 'Traditional Chinese' ? '高' : 
+                         language === 'Simplified Chinese' ? '高' : 
+                         'High';
+      confidenceEmoji = '⭐⭐⭐⭐';
+    } else if (confidenceScore >= 50) {
+      confidenceRating = language === 'Traditional Chinese' ? '中等' : 
+                         language === 'Simplified Chinese' ? '中等' : 
+                         'Medium';
+      confidenceEmoji = '⭐⭐⭐';
+    } else if (confidenceScore >= 35) {
+      confidenceRating = language === 'Traditional Chinese' ? '低' : 
+                         language === 'Simplified Chinese' ? '低' : 
+                         'Low';
+      confidenceEmoji = '⭐⭐';
+    } else {
+      confidenceRating = language === 'Traditional Chinese' ? '極低' : 
+                         language === 'Simplified Chinese' ? '极低' : 
+                         'Very Low';
+      confidenceEmoji = '⭐';
+    }
   }
   
   return {
@@ -1084,6 +1083,11 @@ export async function POST(req: Request) {
       getNews(symbol, companyInfo.name || symbol, language)
     ]);
     
+    // ── Calculate Stock Score Engine ──
+    const scoreEngine = new StockScoreEngine(symbol, stockData, fundamentals || {});
+    const stockScore = scoreEngine.getScore();
+    const scoreText = scoreEngine.getScoreText(language);
+    
     let userContentAnalysis = null;
     let newsSentiment = null;
     
@@ -1098,13 +1102,15 @@ export async function POST(req: Request) {
       console.log(`News sentiment: ${newsSentiment.sentiment}, Score: ${newsSentiment.score}`);
     }
     
-    const specificAnalysis = generateSpecificAnalysis(stockData, fundamentals, symbol, language);
+    // ── Pass stockScore to generateSpecificAnalysis ──
+    const specificAnalysis = generateSpecificAnalysis(stockData, fundamentals, symbol, language, stockScore);
     
+    // Adjust confidence based on news sentiment (only minor adjustment)
     if (newsSentiment) {
       if (newsSentiment.sentiment === 'Positive') {
-        specificAnalysis.confidenceScore = Math.min(95, specificAnalysis.confidenceScore + 5);
+        specificAnalysis.confidenceScore = Math.min(95, specificAnalysis.confidenceScore + 3);
       } else if (newsSentiment.sentiment === 'Negative') {
-        specificAnalysis.confidenceScore = Math.max(0, specificAnalysis.confidenceScore - 10);
+        specificAnalysis.confidenceScore = Math.max(0, specificAnalysis.confidenceScore - 3);
       }
     }
     
@@ -1515,7 +1521,9 @@ ${disclaimer}`;
       volatility: stockData.volatility,
       avgVolume: stockData.avgVolume,
       currency: stockData.currency,
-      specificAnalysis: specificAnalysis
+      specificAnalysis: specificAnalysis,
+      stockScore: stockScore,
+      scoreText: scoreText 
     });
     
   } catch (error) {

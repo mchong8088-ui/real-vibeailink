@@ -14,7 +14,87 @@ interface Props {
   onUpgradePlan?: () => void;
 }
 
-// Facebook Login Component
+// ── Helper: Get RSI Signal Text ──
+const getRSISignalText = (rsi: number, langKey: string): string => {
+  const isChinese = langKey === 'Traditional Chinese' || langKey === 'Simplified Chinese';
+  if (rsi < 30) {
+    return isChinese 
+      ? `RSI(14) 為 ${rsi.toFixed(1)}，處於超賣區間。這通常被視為買入信號，顯示該股可能被低估，有望反彈。`
+      : `RSI(14) at ${rsi.toFixed(1)} indicates oversold conditions. This is typically considered a BUY signal, suggesting the stock may be undervalued and due for a rebound.`;
+  } else if (rsi > 70) {
+    return isChinese 
+      ? `RSI(14) 為 ${rsi.toFixed(1)}，處於超買區間。這通常被視為賣出信號，顯示該股可能被高估，有望回調。`
+      : `RSI(14) at ${rsi.toFixed(1)} indicates overbought conditions. This is typically considered a SELL signal, suggesting the stock may be overvalued and due for a pullback.`;
+  }
+  return '';
+};
+
+// ── Helper: Generate Share Text ──
+const generateShareText = (data: any, langKey: string, customMessage: string = ''): string => {
+  if (!data) return '';
+  
+  const isChinese = langKey === 'Traditional Chinese' || langKey === 'Simplified Chinese';
+  const companyName = data.companyName || data.symbol || 'N/A';
+  const symbol = data.symbol || 'N/A';
+  const price = data.price || 'N/A';
+  const change = data.changePercent || 0;
+  const rsi = data.rsi || 'N/A';
+  const recommendation = data.specificAnalysis?.specificRecommendation || 
+                        (data.summary?.match(/建議[：:]\s*([^\n]+)/)?.[1]?.trim() || 'HOLD');
+  const currency = data.currency || '$';
+  
+  const rsiSignal = rsi !== 'N/A' && rsi !== null ? getRSISignalText(parseFloat(rsi), langKey) : '';
+  
+  const parts = [];
+
+  // Custom message if provided
+  if (customMessage.trim()) {
+    parts.push(customMessage.trim());
+    parts.push('');
+  }
+
+  // 1. Stock of the Day with Date
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  parts.push(isChinese 
+    ? `📊 今日關注股票 (${today})：${companyName} (${symbol})` 
+    : `📊 Stock of the Day (${today}): ${companyName} (${symbol})`);
+  
+  // 2. Price and change
+  parts.push(isChinese 
+    ? `💰 目前股價 ${currency}${typeof price === 'number' ? price.toFixed(2) : price} (${change > 0 ? '+' : ''}${change.toFixed(2)}%)` 
+    : `💰 Current price ${currency}${typeof price === 'number' ? price.toFixed(2) : price} (${change > 0 ? '+' : ''}${change.toFixed(2)}%)`);
+  
+  // 3. RSI (14)
+  parts.push(isChinese 
+    ? `📈 RSI(14) ${typeof rsi === 'number' ? rsi.toFixed(1) : rsi}` 
+    : `📈 RSI(14) ${typeof rsi === 'number' ? rsi.toFixed(1) : rsi}`);
+  
+  // 4. RSI Signal (if oversold or overbought)
+  if (rsiSignal) {
+    parts.push(rsiSignal);
+  }
+  
+  // 5. Recommendation
+  parts.push(isChinese 
+    ? `💡 AI建議 ${recommendation}` 
+    : `💡 AI Recommendation ${recommendation}`);
+  
+  // 6. Add Disclaimer
+  parts.push('');
+  parts.push(isChinese 
+    ? `⚠️ 免責聲明：選股基於自主決策原則！` 
+    : `⚠️ Disclaimer: Stock selection is based on self-decision principle!`);
+  
+  // 7. Powered by (已删除多余链接)
+  parts.push('');
+  parts.push(isChinese 
+    ? `⚡ 由 VibeAiLink 提供 AI 分析` 
+    : `⚡ Powered by VibeAiLink AI Analysis`);
+  
+  return parts.join('\n');
+};
+
+// ── Facebook Login Component ──
 const FacebookLoginButton = ({ onLogin, langKey }: { onLogin: (token: string) => void; langKey: string }) => {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -109,36 +189,27 @@ const FacebookLoginButton = ({ onLogin, langKey }: { onLogin: (token: string) =>
   );
 };
 
-// Facebook API Share Button Component
+// ── Facebook API Share Button Component ──
 const FacebookAPIShareButton = ({ 
   accessToken, 
   symbol, 
-  reportContent, 
+  reportData,
   reportUrl, 
   langKey,
-  onSuccess,
+  customMessage,
+  onSuccess, 
   onError 
 }: { 
   accessToken: string;
   symbol: string;
-  reportContent: string;
+  reportData: any;
   reportUrl: string;
   langKey: string;
+  customMessage?: string;
   onSuccess?: () => void;
   onError?: (error: string) => void;
 }) => {
   const [isSharing, setIsSharing] = useState(false);
-  const [shareMessage, setShareMessage] = useState('');
-
-  const getShareMessage = () => {
-    const baseMessage = shareMessage.trim() ? shareMessage.trim() : '';
-    const analysisPreview = reportContent.substring(0, 300);
-    
-    if (baseMessage) {
-      return `${baseMessage}\n\n📊 ${symbol} Analysis:\n${analysisPreview}...`;
-    }
-    return `📊 ${symbol} Analysis Report\n\n${analysisPreview}...`;
-  };
 
   const handleShare = async () => {
     if (!accessToken) {
@@ -151,6 +222,9 @@ const FacebookAPIShareButton = ({
     setIsSharing(true);
 
     try {
+      // Generate the share text with the custom message
+      const shareText = generateShareText(reportData, langKey, customMessage || '');
+      
       const response = await fetch('/api/facebook/share', {
         method: 'POST',
         headers: {
@@ -158,7 +232,7 @@ const FacebookAPIShareButton = ({
         },
         body: JSON.stringify({
           accessToken: accessToken,
-          message: getShareMessage(),
+          message: shareText,
           link: reportUrl,
           symbol: symbol,
         }),
@@ -171,7 +245,6 @@ const FacebookAPIShareButton = ({
                           langKey === 'Simplified Chinese' ? '✅ 成功分享到 Facebook！' :
                           '✅ Successfully shared to Facebook!';
         alert(successMsg);
-        setShareMessage('');
         onSuccess?.();
       } else {
         throw new Error(data.error || 'Share failed');
@@ -188,125 +261,89 @@ const FacebookAPIShareButton = ({
   };
 
   return (
-    <div style={{ marginTop: '12px' }}>
-      <label style={{ fontSize: '10px', color: '#6B7280', display: 'block', marginBottom: '4px' }}>
-        {langKey === 'Traditional Chinese' ? '添加您的評論 (可選)' : 
-         langKey === 'Simplified Chinese' ? '添加您的评论 (可选)' : 
-         'Add your message (optional)'}
-      </label>
-      <textarea
-        placeholder={langKey === 'Traditional Chinese' ? '例如：Time to BUY or Sell this week?' : 
-                    langKey === 'Simplified Chinese' ? '例如：Time to BUY or Sell this week?' :
-                    'E.g.: Time to BUY or Sell this week?'}
-        value={shareMessage}
-        onChange={(e) => setShareMessage(e.target.value)}
-        style={{
-          width: '100%',
-          padding: '8px 10px',
-          borderRadius: '8px',
-          border: '1px solid #E5E7EB',
-          fontSize: '11px',
-          resize: 'vertical',
-          minHeight: '50px',
-          fontFamily: 'inherit',
-          boxSizing: 'border-box',
-          marginBottom: '8px',
-        }}
-      />
-      <button
-        onClick={handleShare}
-        disabled={isSharing}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-          width: '100%',
-          padding: '10px 16px',
-          backgroundColor: '#1877F2',
-          color: 'white',
-          border: 'none',
-          borderRadius: '8px',
-          cursor: isSharing ? 'not-allowed' : 'pointer',
-          opacity: isSharing ? 0.6 : 1,
-          fontSize: '13px',
-          fontWeight: '500',
-        }}
-      >
-        {isSharing ? (
-          <>
-            <div style={{
-              width: '14px',
-              height: '14px',
-              border: '2px solid white',
-              borderTop: '2px solid transparent',
-              borderRadius: '50%',
-              animation: 'spin 0.8s linear infinite',
-            }} />
-            <span>{langKey === 'Traditional Chinese' ? '分享中...' : langKey === 'Simplified Chinese' ? '分享中...' : 'Sharing...'}</span>
-          </>
-        ) : (
-          <>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
-              <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/>
-            </svg>
-            <span>{langKey === 'Traditional Chinese' ? '一鍵分享到 Facebook' : langKey === 'Simplified Chinese' ? '一键分享到 Facebook' : 'Share to Facebook'}</span>
-          </>
-        )}
-      </button>
-    </div>
+    <button
+      onClick={handleShare}
+      disabled={isSharing}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '8px',
+        width: '100%',
+        padding: '10px 16px',
+        backgroundColor: '#1877F2',
+        color: 'white',
+        border: 'none',
+        borderRadius: '8px',
+        cursor: isSharing ? 'not-allowed' : 'pointer',
+        opacity: isSharing ? 0.6 : 1,
+        fontSize: '13px',
+        fontWeight: '500',
+      }}
+    >
+      {isSharing ? (
+        <>
+          <div style={{
+            width: '14px',
+            height: '14px',
+            border: '2px solid white',
+            borderTop: '2px solid transparent',
+            borderRadius: '50%',
+            animation: 'spin 0.8s linear infinite',
+          }} />
+          <span>{langKey === 'Traditional Chinese' ? '分享中...' : langKey === 'Simplified Chinese' ? '分享中...' : 'Sharing...'}</span>
+        </>
+      ) : (
+        <>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
+            <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/>
+          </svg>
+          <span>{langKey === 'Traditional Chinese' ? '一鍵分享到 Facebook' : langKey === 'Simplified Chinese' ? '一键分享到 Facebook' : 'Share to Facebook'}</span>
+        </>
+      )}
+    </button>
   );
 };
 
-// Share Buttons Component
+// ── Share Buttons Component (UPDATED - Removed duplicate social block) ──
 const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [shareMessage, setShareMessage] = useState('');
-  const [fbAccessToken, setFbAccessToken] = useState<string | null>(null);
-  const [showFbLogin, setShowFbLogin] = useState(false);
 
-  useEffect(() => {
-    const token = localStorage.getItem('fb_access_token');
-    if (token) {
-      setFbAccessToken(token);
-    }
-  }, []);
+  // Get the RSI display from data
+  const rsiDisplay = data?.rsi !== undefined && data?.rsi !== null ? data.rsi.toFixed(1) : 'N/A';
+  
+  // Check if RSI is oversold or overbought for the signal text
+  const rsiSignal = data?.rsi !== undefined && data?.rsi !== null 
+    ? getRSISignalText(data.rsi, langKey) 
+    : '';
 
-  const generateShareText = () => {
-    let analysisText = data.summary || '';
-    
-    if (!analysisText || analysisText.length < 100) {
-      const isPositive = data.changePercent > 0;
-      const sentiment = isPositive ? '🚀' : '📉';
-      const changeText = `${isPositive ? '+' : ''}${data.changePercent?.toFixed(2)}%`;
-      const companyName = data.companyName || data.symbol;
-      
-      analysisText = `${sentiment} ${companyName} ${data.currency || '$'}${data.price} (${changeText})\n\nFull analysis: vibeailink.com`;
-    }
-    
-    if (shareMessage.trim()) {
-      return `${shareMessage.trim()}\n\n${analysisText}`;
-    }
-    return analysisText;
+  // Generate the share text using the helper
+  const shareText = generateShareText(data, langKey, shareMessage);
+  
+  // ✅ 获取纯净的网址（过滤掉 OAuth 登录错误的尾巴）
+  const getCleanUrl = () => {
+    if (typeof window === 'undefined') return '';
+    const url = new URL(window.location.href);
+    // 删除与登录错误相关的参数
+    url.searchParams.delete('error');
+    url.searchParams.delete('error_code');
+    url.searchParams.delete('error_description');
+    return url.toString();
   };
-
-  const shareText = generateShareText();
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
-
+  const shareUrl = getCleanUrl();
+  
+  // ── Share Handlers ──
   const shareToFacebook = () => {
-    navigator.clipboard.writeText(shareText);
-    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareText.substring(0, 300))}`, '_blank', 'width=600,height=400');
-    setTimeout(() => {
-      alert(langKey === 'Traditional Chinese' ? '分析內容已複製，可貼上到Facebook！' : langKey === 'Simplified Chinese' ? '分析内容已复制，可粘贴到Facebook！' : 'Analysis copied! You can paste it on Facebook.');
-    }, 100);
-  };
-
-  const shareToTwitter = () => {
-    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText.substring(0, 240))}&url=${encodeURIComponent(shareUrl)}`, '_blank', 'width=600,height=400');
-  };
-
-  const shareToLinkedIn = () => {
-    window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`, '_blank', 'width=600,height=400');
+    const encodedUrl = encodeURIComponent(shareUrl);
+    const encodedQuote = encodeURIComponent(shareText);
+    
+    // ✅ 改用 sharer.php，这是目前 Facebook 唯一稳定支持的通用分享方式
+    window.open(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodedQuote}`,
+      'facebook-share-dialog',
+      'width=626,height=436,toolbar=0,menubar=0,scrollbars=yes'
+    );
   };
 
   const shareToWhatsApp = () => {
@@ -317,28 +354,35 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
   const copyToClipboard = () => {
     const textToCopy = `${shareText}\n\n${shareUrl}`;
     navigator.clipboard.writeText(textToCopy);
-    alert(langKey === 'Traditional Chinese' ? '已複製到剪貼板！' : langKey === 'Simplified Chinese' ? '已复制到剪贴板！' : 'Copied to clipboard!');
+    alert(langKey === 'Traditional Chinese' ? '✅ 已複製到剪貼板！' : 
+          langKey === 'Simplified Chinese' ? '✅ 已复制到剪贴板！' : 
+          '✅ Copied to clipboard!');
   };
 
-  const downloadAsImage = () => {
-    alert(langKey === 'Traditional Chinese' ? '截圖功能：請使用瀏覽器截圖工具' : langKey === 'Simplified Chinese' ? '截图功能：请使用浏览器截图工具' : 'Screenshot: Please use browser screenshot tool');
+  const downloadAsText = () => {
+    const symbol = data?.symbol || 'stock';
+    const text = `${shareText}\n\n${shareUrl}`;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${symbol}-analysis-${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    alert(langKey === 'Traditional Chinese' ? '✅ 文字已儲存！' : 
+          langKey === 'Simplified Chinese' ? '✅ 文字已保存！' : 
+          '✅ Text saved!');
   };
 
-  const handleFbLoginSuccess = (token: string) => {
-    setFbAccessToken(token);
-    setShowFbLogin(false);
-    alert(langKey === 'Traditional Chinese' ? 'Facebook 帳號已連接！' :
-          langKey === 'Simplified Chinese' ? 'Facebook 账号已连接！' :
-          'Facebook account connected!');
-  };
-
+  // Buttons configuration
   const shareButtons = [
     { icon: '📘', label: 'Facebook', onClick: shareToFacebook, color: '#1877F2' },
-    { icon: '🐦', label: 'Twitter', onClick: shareToTwitter, color: '#1DA1F2' },
-    { icon: '🔗', label: 'LinkedIn', onClick: shareToLinkedIn, color: '#0077B5' },
     { icon: '📱', label: 'WhatsApp', onClick: shareToWhatsApp, color: '#25D366' },
-    { icon: '📋', label: langKey === 'Traditional Chinese' ? '複製連結' : langKey === 'Simplified Chinese' ? '复制链接' : 'Copy Link', onClick: copyToClipboard, color: '#6B7280' },
-    { icon: '📸', label: langKey === 'Traditional Chinese' ? '截圖' : langKey === 'Simplified Chinese' ? '截图' : 'Screenshot', onClick: downloadAsImage, color: '#8B5CF6' },
+    { icon: '📋', label: langKey === 'Traditional Chinese' ? '複製' : langKey === 'Simplified Chinese' ? '复制' : 'Copy', onClick: copyToClipboard, color: '#6B7280' },
+    { icon: '💾', label: langKey === 'Traditional Chinese' ? '儲存文字' : langKey === 'Simplified Chinese' ? '保存文字' : 'Save Text', onClick: downloadAsText, color: '#8B5CF6' },
   ];
 
   return (
@@ -361,8 +405,8 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
                'Add your message (optional)'}
             </label>
             <textarea
-              placeholder={langKey === 'Traditional Chinese' ? '例如：Time to BUY or Sell this week? 本週是買入還是賣出時機？' : 
-                          langKey === 'Simplified Chinese' ? '例如：Time to BUY or Sell this week? 本周是买入还是卖出时机？' :
+              placeholder={langKey === 'Traditional Chinese' ? '例如：本週是買入還是賣出時機？' : 
+                          langKey === 'Simplified Chinese' ? '例如：本周是买入还是卖出时机？' :
                           'E.g.: Time to BUY or Sell this week?'}
               value={shareMessage}
               onChange={(e) => setShareMessage(e.target.value)}
@@ -391,75 +435,27 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
             ))}
           </div>
 
-          <div style={{ 
-            marginTop: '12px', 
-            paddingTop: '12px', 
-            borderTop: '1px dashed #E5E7EB',
-            backgroundColor: '#F0F9FF',
-            borderRadius: '8px',
-            padding: '12px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#1877F2' }}>
-                🤖 {langKey === 'Traditional Chinese' ? '自動發帖模式' : langKey === 'Simplified Chinese' ? '自动发帖模式' : 'Auto-Post Mode'}
-              </span>
-              <span style={{ fontSize: '9px', color: '#6B7280' }}>
-                {langKey === 'Traditional Chinese' ? '(需 Facebook 授權)' : langKey === 'Simplified Chinese' ? '(需 Facebook 授权)' : '(Facebook authorization required)'}
-              </span>
+          {/* RSI Signal Display */}
+          {rsiSignal && (
+            <div style={{
+              marginBottom: '12px',
+              padding: '10px 14px',
+              backgroundColor: '#ECFDF5',
+              borderRadius: '8px',
+              border: '1px solid #86EFAC',
+              fontSize: '12px',
+              color: '#065F46'
+            }}>
+              💡 {rsiSignal}
             </div>
-
-            {fbAccessToken ? (
-              <FacebookAPIShareButton
-                accessToken={fbAccessToken}
-                symbol={data.symbol}
-                reportContent={data.summary || ''}
-                reportUrl={shareUrl}
-                langKey={langKey}
-                onSuccess={() => console.log('Share success')}
-                onError={(error) => alert(error)}
-              />
-            ) : showFbLogin ? (
-              <div>
-                <FacebookLoginButton onLogin={handleFbLoginSuccess} langKey={langKey} />
-                <button
-                  onClick={() => setShowFbLogin(false)}
-                  style={{ marginTop: '8px', fontSize: '10px', color: '#6B7280', background: 'none', border: 'none', cursor: 'pointer' }}
-                >
-                  {langKey === 'Traditional Chinese' ? '取消' : langKey === 'Simplified Chinese' ? '取消' : 'Cancel'}
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setShowFbLogin(true)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  width: '100%',
-                  padding: '10px 16px',
-                  backgroundColor: '#E8F0FE',
-                  color: '#1877F2',
-                  border: '1px solid #1877F2',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  fontSize: '13px',
-                  fontWeight: '500',
-                }}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="#1877F2">
-                  <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/>
-                </svg>
-                <span>{langKey === 'Traditional Chinese' ? '連接 Facebook 以啟用一鍵發帖' : langKey === 'Simplified Chinese' ? '连接 Facebook 以启用一键发帖' : 'Connect Facebook to enable one-click posting'}</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
       )}
     </div>
   );
 };
 
+// ── Main StockAnalysisModule Component ──
 export const StockAnalysisModule: React.FC<Props> = ({ 
   data, 
   isLoading, 
@@ -470,55 +466,52 @@ export const StockAnalysisModule: React.FC<Props> = ({
   profile,
   onUpgradePlan 
 }) => {
-  // Inside the StockAnalysisModule component
-const [watchlistMessage, setWatchlistMessage] = useState<string | null>(null);
+  const [watchlistMessage, setWatchlistMessage] = useState<string | null>(null);
 
-// Add to watchlist function
-const addToWatchlist = () => {
-  console.log("⭐ Add to Watchlist clicked"); // Debug log
-  const symbol = data?.symbol;
-  console.log("Symbol:", symbol); // Debug log
-  
-  if (!symbol) {
-    console.log("No symbol found");
-    return;
-  }
-  
-  try {
-    const saved = localStorage.getItem('stockWatchlist');
-    console.log("Saved watchlist:", saved); // Debug log
+  // Add to watchlist function
+  const addToWatchlist = () => {
+    console.log("⭐ Add to Watchlist clicked");
+    const symbol = data?.symbol;
+    console.log("Symbol:", symbol);
     
-    let watchlist: string[] = saved ? JSON.parse(saved) : [];
-    
-    if (watchlist.includes(symbol)) {
-      setWatchlistMessage(`⚠️ ${symbol} is already in your watchlist!`);
-      setTimeout(() => setWatchlistMessage(null), 3000);
+    if (!symbol) {
+      console.log("No symbol found");
       return;
     }
     
-    if (watchlist.length >= 10) {
-      setWatchlistMessage(`⚠️ Watchlist limit reached (max 10 stocks).`);
+    try {
+      const saved = localStorage.getItem('stockWatchlist');
+      console.log("Saved watchlist:", saved);
+      
+      let watchlist: string[] = saved ? JSON.parse(saved) : [];
+      
+      if (watchlist.includes(symbol)) {
+        setWatchlistMessage(`⚠️ ${symbol} is already in your watchlist!`);
+        setTimeout(() => setWatchlistMessage(null), 3000);
+        return;
+      }
+      
+      if (watchlist.length >= 10) {
+        setWatchlistMessage(`⚠️ Watchlist limit reached (max 10 stocks).`);
+        setTimeout(() => setWatchlistMessage(null), 3000);
+        return;
+      }
+      
+      watchlist.push(symbol);
+      localStorage.setItem('stockWatchlist', JSON.stringify(watchlist));
+      setWatchlistMessage(`✅ ${symbol} added to your watchlist!`);
+      
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('watchlistUpdated'));
+      }
+      
       setTimeout(() => setWatchlistMessage(null), 3000);
-      return;
+    } catch (error) {
+      console.error("Error adding to watchlist:", error);
+      setWatchlistMessage(`⚠️ Error adding ${symbol} to watchlist`);
+      setTimeout(() => setWatchlistMessage(null), 3000);
     }
-    
-    watchlist.push(symbol);
-    localStorage.setItem('stockWatchlist', JSON.stringify(watchlist));
-    setWatchlistMessage(`✅ ${symbol} added to your watchlist!`);
-    
-    // Refresh the watchlist display in parent component
-    if (typeof window !== 'undefined') {
-      // Force a refresh of any watchlist display
-      window.dispatchEvent(new Event('watchlistUpdated'));
-    }
-    
-    setTimeout(() => setWatchlistMessage(null), 3000);
-  } catch (error) {
-    console.error("Error adding to watchlist:", error);
-    setWatchlistMessage(`⚠️ Error adding ${symbol} to watchlist`);
-    setTimeout(() => setWatchlistMessage(null), 3000);
-  }
-};
+  };
   
   // Credit check for desktop users
   if (user && profile && profile.credits <= 0 && !isLoading) {
@@ -614,32 +607,30 @@ const addToWatchlist = () => {
 
   // Prepare chart data
   const chartData = useMemo(() => {
-  const historical = data?.historical;
-  if (!historical || historical.length === 0) {
-    return [];
-  }
-  
-  const threeMonthsData = historical.slice(-90);
-  
-  const mapped = threeMonthsData.map((item: any) => ({
-    date: item.date,
-    price: item.close || item.price,
-    close: item.close || item.price,
-    upper: item.upper || null,
-    middle: item.middle || null,
-    lower: item.lower || null,
-    volume: item.volume || 0,
-    open: item.open || null,
-    high: item.high || null,
-    low: item.low || null,
-  }));
-  
-  console.log('📊 chartData sample:', mapped[0]);
-  console.log('📊 chartData has Bollinger Bands:', mapped.some(d => d.upper !== null && d.middle !== null && d.lower !== null));
-  console.log('📊 Total data points:', mapped.length);
-  
-  return mapped;
-}, [data?.historical]);
+    const historical = data?.historical;
+    if (!historical || historical.length === 0) {
+      return [];
+    }
+    
+    const threeMonthsData = historical.slice(-90);
+    
+    const mapped = threeMonthsData.map((item: any) => ({
+      date: item.date,
+      price: item.close || item.price,
+      close: item.close || item.price,
+      upper: item.upper || null,
+      middle: item.middle || null,
+      lower: item.lower || null,
+      volume: item.volume || 0,
+      open: item.open || null,
+      high: item.high || null,
+      low: item.low || null,
+    }));
+    
+    console.log('📊 Total data points:', mapped.length);
+    
+    return mapped;
+  }, [data?.historical]);
 
   if (isLoading) {
     return (
@@ -689,6 +680,11 @@ const addToWatchlist = () => {
     return '$';
   };
   const currencySymbol = getCurrencySymbol();
+
+  // Check if RSI is oversold or overbought for the signal text
+  const rsiSignal = data?.rsi !== undefined && data?.rsi !== null 
+    ? getRSISignalText(data.rsi, langKey) 
+    : '';
 
   return (
     <div style={{ maxWidth: '100%' }}>
@@ -762,45 +758,44 @@ const addToWatchlist = () => {
       {/* Analysis Report */}
       <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '20px', border: '1px solid #E5E7EB' }}>
         {/* Add to Watchlist Button */}
-        {/* Add to Watchlist Button */}
-{data?.symbol && user && (
-  <div style={{ 
-    display: 'flex', 
-    justifyContent: 'flex-end',
-    marginBottom: '16px',
-    paddingBottom: '12px',
-    borderBottom: '1px solid #E5E7EB'
-  }}>
-    <button
-      onClick={addToWatchlist}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        padding: '8px 16px',
-        backgroundColor: '#FEF3C7',
-        color: '#D97706',
-        border: '1px solid #FDE68A',
-        borderRadius: '40px',
-        cursor: 'pointer',
-        fontSize: '13px',
-        fontWeight: '500',
-        transition: 'all 0.2s ease'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.backgroundColor = '#FDE68A';
-        e.currentTarget.style.transform = 'scale(1.02)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.backgroundColor = '#FEF3C7';
-        e.currentTarget.style.transform = 'scale(1)';
-      }}
-    >
-      <span style={{ fontSize: '16px' }}>⭐</span>
-      Add {data.symbol} to Watchlist
-    </button>
-  </div>
-)}
+        {data?.symbol && user && (
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'flex-end',
+            marginBottom: '16px',
+            paddingBottom: '12px',
+            borderBottom: '1px solid #E5E7EB'
+          }}>
+            <button
+              onClick={addToWatchlist}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 16px',
+                backgroundColor: '#FEF3C7',
+                color: '#D97706',
+                border: '1px solid #FDE68A',
+                borderRadius: '40px',
+                cursor: 'pointer',
+                fontSize: '13px',
+                fontWeight: '500',
+                transition: 'all 0.2s ease'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = '#FDE68A';
+                e.currentTarget.style.transform = 'scale(1.02)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = '#FEF3C7';
+                e.currentTarget.style.transform = 'scale(1)';
+              }}
+            >
+              <span style={{ fontSize: '16px' }}>⭐</span>
+              Add {data.symbol} to Watchlist
+            </button>
+          </div>
+        )}
         
         {/* Watchlist Message */}
         {watchlistMessage && (
@@ -817,6 +812,21 @@ const addToWatchlist = () => {
           </div>
         )}
         
+        {/* RSI Signal Banner (if oversold or overbought) */}
+        {rsiSignal && (
+          <div style={{
+            marginBottom: '16px',
+            padding: '10px 14px',
+            backgroundColor: '#ECFDF5',
+            borderRadius: '8px',
+            border: '1px solid #86EFAC',
+            fontSize: '13px',
+            color: '#065F46'
+          }}>
+            💡 {rsiSignal}
+          </div>
+        )}
+        
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '13px' }}>{data.summary}</div>
         
         {/* Share Buttons */}
@@ -829,6 +839,3 @@ const addToWatchlist = () => {
     </div>
   );
 };
-// After chartData is calculated, log it
-console.log('📊 chartData sample:', chartData[0]);
-console.log('📊 chartData has Bollinger Bands:', chartData.some(d => d.upper !== null && d.middle !== null && d.lower !== null));

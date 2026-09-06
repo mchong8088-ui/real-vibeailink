@@ -14,6 +14,159 @@ interface Props {
   onUpgradePlan?: () => void;
 }
 
+// ── Stock Score Display Component ──
+const StockScoreDisplay = ({ score, langKey }: { score: any; langKey: string }) => {
+  if (!score) return null;
+  
+  const isChinese = langKey === 'Traditional Chinese' || langKey === 'Simplified Chinese';
+  
+  const categories = [
+    { key: 'trend', label: isChinese ? '趨勢' : 'Trend', weight: 20 },
+    { key: 'momentum', label: isChinese ? '動量' : 'Momentum', weight: 15 },
+    { key: 'volume', label: 'Volume', weight: 15 },
+    { key: 'valuation', label: isChinese ? '估值' : 'Valuation', weight: 15 },
+    { key: 'fundamentals', label: isChinese ? '基本面' : 'Fundamentals', weight: 20 },
+    { key: 'risk', label: isChinese ? '風險' : 'Risk', weight: 5 },
+    { key: 'market', label: isChinese ? '市場/板塊' : 'Market/Sector', weight: 10 },
+  ];
+
+  const getRecommendationColor = (rec: string) => {
+    if (rec.includes('BUY')) return '#16A34A';
+    if (rec.includes('HOLD')) return '#F59E0B';
+    return '#DC2626';
+  };
+
+  const getRecommendationBg = (rec: string) => {
+    if (rec.includes('BUY')) return '#DCFCE7';
+    if (rec.includes('HOLD')) return '#FEF3C7';
+    return '#FEE2E2';
+  };
+
+  return (
+    <div style={{ 
+      backgroundColor: 'white', 
+      borderRadius: '12px', 
+      padding: '20px', 
+      marginBottom: '16px', 
+      border: '1px solid #E5E7EB'
+    }}>
+      {/* Header */}
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'space-between', 
+        alignItems: 'center', 
+        marginBottom: '16px',
+        flexWrap: 'wrap',
+        gap: '12px'
+      }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '20px' }}>📊</span>
+            <h3 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0 }}>
+              {isChinese ? 'VibeAi 評分引擎' : 'VibeAi Score Engine'}
+            </h3>
+          </div>
+          <div style={{ fontSize: '13px', color: '#6B7280', marginTop: '2px' }}>
+            {isChinese ? '綜合評分' : 'Overall Score'}: 
+            <span style={{ fontWeight: 'bold', fontSize: '22px', color: '#2563EB', marginLeft: '6px' }}>
+              {score.totalScore}
+            </span>
+            <span style={{ color: '#9CA3AF' }}>/100</span>
+          </div>
+        </div>
+        <div style={{ 
+          padding: '6px 16px', 
+          borderRadius: '20px', 
+          backgroundColor: getRecommendationBg(score.recommendation),
+          color: getRecommendationColor(score.recommendation),
+          fontWeight: 'bold',
+          fontSize: '14px',
+          border: `1px solid ${getRecommendationColor(score.recommendation)}`,
+        }}>
+          {score.recommendation}
+        </div>
+      </div>
+
+      {/* Categories */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {categories.map(({ key, label, weight }) => {
+          const data = score.scores[key];
+          if (!data) return null;
+          const percentage = Math.min((data.score / weight) * 100, 100);
+          
+          const barColor = percentage >= 80 ? '#22C55E' : percentage >= 60 ? '#F59E0B' : '#EF4444';
+          
+          return (
+            <div key={key}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                <span>
+                  <span style={{ marginRight: '4px' }}>{data.emoji}</span>
+                  {label}
+                  <span style={{ color: '#9CA3AF', fontSize: '11px', marginLeft: '4px' }}>({weight}%)</span>
+                </span>
+                <span style={{ fontWeight: 'bold' }}>{data.score.toFixed(1)}/{weight}</span>
+              </div>
+              <div style={{ 
+                width: '100%', 
+                height: '8px', 
+                backgroundColor: '#F3F4F6', 
+                borderRadius: '4px', 
+                overflow: 'hidden',
+                marginTop: '2px'
+              }}>
+                <div style={{ 
+                  width: `${percentage}%`, 
+                  height: '100%', 
+                  backgroundColor: barColor,
+                  borderRadius: '4px',
+                  transition: 'width 0.5s ease'
+                }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Risk Level */}
+      <div style={{ 
+        marginTop: '12px', 
+        display: 'flex', 
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: '8px 12px',
+        backgroundColor: '#F8FAFC',
+        borderRadius: '8px',
+        fontSize: '12px'
+      }}>
+        <span style={{ color: '#6B7280' }}>
+          {isChinese ? '⚠️ 風險評級' : '⚠️ Risk Rating'}:
+        </span>
+        <span style={{ 
+          fontWeight: 'bold',
+          color: score.riskLevel === 'Low' || score.riskLevel === 'Low-Moderate' ? '#16A34A' :
+                 score.riskLevel === 'Moderate' ? '#F59E0B' : '#EF4444'
+        }}>
+          {score.riskLevel}
+        </span>
+      </div>
+
+      {/* Explanation */}
+      <div style={{ 
+        marginTop: '12px', 
+        padding: '12px 14px', 
+        backgroundColor: '#F0F9FF', 
+        borderRadius: '8px',
+        border: '1px solid #BAE6FD'
+      }}>
+        <p style={{ fontSize: '13px', color: '#1E293B', margin: 0, lineHeight: 1.5 }}>
+          <strong>{isChinese ? '💡 分析摘要' : '💡 Analysis Summary'}:</strong><br />
+          {score.explanation}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 // ── Helper: Get RSI Signal Text ──
 const getRSISignalText = (rsi: number, langKey: string): string => {
   const isChinese = langKey === 'Traditional Chinese' || langKey === 'Simplified Chinese';
@@ -85,7 +238,7 @@ const generateShareText = (data: any, langKey: string, customMessage: string = '
     ? `⚠️ 免責聲明：選股基於自主決策原則！` 
     : `⚠️ Disclaimer: Stock selection is based on self-decision principle!`);
   
-  // 7. Powered by (已删除多余链接)
+  // 7. Powered by
   parts.push('');
   parts.push(isChinese 
     ? `⚡ 由 VibeAiLink 提供 AI 分析` 
@@ -222,7 +375,6 @@ const FacebookAPIShareButton = ({
     setIsSharing(true);
 
     try {
-      // Generate the share text with the custom message
       const shareText = generateShareText(reportData, langKey, customMessage || '');
       
       const response = await fetch('/api/facebook/share', {
@@ -305,27 +457,20 @@ const FacebookAPIShareButton = ({
   );
 };
 
-// ── Share Buttons Component (UPDATED - Removed duplicate social block) ──
+// ── Share Buttons Component ──
 const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [shareMessage, setShareMessage] = useState('');
 
-  // Get the RSI display from data
-  const rsiDisplay = data?.rsi !== undefined && data?.rsi !== null ? data.rsi.toFixed(1) : 'N/A';
-  
-  // Check if RSI is oversold or overbought for the signal text
   const rsiSignal = data?.rsi !== undefined && data?.rsi !== null 
     ? getRSISignalText(data.rsi, langKey) 
     : '';
 
-  // Generate the share text using the helper
   const shareText = generateShareText(data, langKey, shareMessage);
   
-  // ✅ 获取纯净的网址（过滤掉 OAuth 登录错误的尾巴）
   const getCleanUrl = () => {
     if (typeof window === 'undefined') return '';
     const url = new URL(window.location.href);
-    // 删除与登录错误相关的参数
     url.searchParams.delete('error');
     url.searchParams.delete('error_code');
     url.searchParams.delete('error_description');
@@ -333,12 +478,9 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
   };
   const shareUrl = getCleanUrl();
   
-  // ── Share Handlers ──
   const shareToFacebook = () => {
     const encodedUrl = encodeURIComponent(shareUrl);
     const encodedQuote = encodeURIComponent(shareText);
-    
-    // ✅ 改用 sharer.php，这是目前 Facebook 唯一稳定支持的通用分享方式
     window.open(
       `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodedQuote}`,
       'facebook-share-dialog',
@@ -371,13 +513,11 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    
     alert(langKey === 'Traditional Chinese' ? '✅ 文字已儲存！' : 
           langKey === 'Simplified Chinese' ? '✅ 文字已保存！' : 
           '✅ Text saved!');
   };
 
-  // Buttons configuration
   const shareButtons = [
     { icon: '📘', label: 'Facebook', onClick: shareToFacebook, color: '#1877F2' },
     { icon: '📱', label: 'WhatsApp', onClick: shareToWhatsApp, color: '#25D366' },
@@ -435,7 +575,6 @@ const ShareButtons = ({ data, langKey }: { data: any; langKey: string }) => {
             ))}
           </div>
 
-          {/* RSI Signal Display */}
           {rsiSignal && (
             <div style={{
               marginBottom: '12px',
@@ -468,21 +607,12 @@ export const StockAnalysisModule: React.FC<Props> = ({
 }) => {
   const [watchlistMessage, setWatchlistMessage] = useState<string | null>(null);
 
-  // Add to watchlist function
   const addToWatchlist = () => {
-    console.log("⭐ Add to Watchlist clicked");
     const symbol = data?.symbol;
-    console.log("Symbol:", symbol);
-    
-    if (!symbol) {
-      console.log("No symbol found");
-      return;
-    }
+    if (!symbol) return;
     
     try {
       const saved = localStorage.getItem('stockWatchlist');
-      console.log("Saved watchlist:", saved);
-      
       let watchlist: string[] = saved ? JSON.parse(saved) : [];
       
       if (watchlist.includes(symbol)) {
@@ -513,7 +643,6 @@ export const StockAnalysisModule: React.FC<Props> = ({
     }
   };
   
-  // Credit check for desktop users
   if (user && profile && profile.credits <= 0 && !isLoading) {
     return (
       <div style={{ 
@@ -553,7 +682,6 @@ export const StockAnalysisModule: React.FC<Props> = ({
     );
   }
 
-  // Get language-specific text for UI
   const getUIText = () => {
     if (langKey === 'Traditional Chinese') {
       return {
@@ -605,7 +733,6 @@ export const StockAnalysisModule: React.FC<Props> = ({
   const row1Indices = globalIndices.slice(0, 3);
   const row2Indices = globalIndices.slice(3, 6);
 
-  // Prepare chart data
   const chartData = useMemo(() => {
     const historical = data?.historical;
     if (!historical || historical.length === 0) {
@@ -626,8 +753,6 @@ export const StockAnalysisModule: React.FC<Props> = ({
       high: item.high || null,
       low: item.low || null,
     }));
-    
-    console.log('📊 Total data points:', mapped.length);
     
     return mapped;
   }, [data?.historical]);
@@ -681,7 +806,6 @@ export const StockAnalysisModule: React.FC<Props> = ({
   };
   const currencySymbol = getCurrencySymbol();
 
-  // Check if RSI is oversold or overbought for the signal text
   const rsiSignal = data?.rsi !== undefined && data?.rsi !== null 
     ? getRSISignalText(data.rsi, langKey) 
     : '';
@@ -812,7 +936,7 @@ export const StockAnalysisModule: React.FC<Props> = ({
           </div>
         )}
         
-        {/* RSI Signal Banner (if oversold or overbought) */}
+        {/* RSI Signal Banner */}
         {rsiSignal && (
           <div style={{
             marginBottom: '16px',
@@ -827,6 +951,12 @@ export const StockAnalysisModule: React.FC<Props> = ({
           </div>
         )}
         
+        {/* ⭐ NEW: Stock Score Display - Placed here before the detailed analysis */}
+        {data.stockScore && (
+          <StockScoreDisplay score={data.stockScore} langKey={langKey} />
+        )}
+        
+        {/* Detailed Analysis Report */}
         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '13px' }}>{data.summary}</div>
         
         {/* Share Buttons */}
