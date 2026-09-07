@@ -210,51 +210,41 @@ async function fetchRealStockData(symbol: string) {
       return null;
     }
     
-    // ── IMPROVED: Get the MOST RECENT price ──
-    // Priority 1: regularMarketPrice from meta (most up-to-date)
-    let price = meta.regularMarketPrice || null;
-    console.log(`📊 ${symbol}: meta.regularMarketPrice = ${price}`);
-    
-    // Priority 2: If not available, use the last valid close
-    if (!price || price <= 0) {
-      price = validCloses[validCloses.length - 1];
-      console.log(`📊 ${symbol}: Using last valid close as price: ${price}`);
-    }
-    
-    // Priority 3: If still not, use meta.previousClose (this is yesterday's close)
-    if (!price || price <= 0) {
-      price = meta.previousClose || meta.regularMarketPreviousClose || null;
-      console.log(`📊 ${symbol}: Using previousClose as price: ${price}`);
-    }
-    
-    // ── IMPROVED: Get the PREVIOUS CLOSE correctly ──
-    let prevClose = null;
-    
-    // Priority 1: Use meta.previousClose (this is the official previous day's close)
-    prevClose = meta.previousClose || meta.regularMarketPreviousClose || meta.chartPreviousClose || null;
-    console.log(`📊 ${symbol}: meta.previousClose = ${prevClose}`);
-    
-    // Priority 2: If not available, use the second last close from historical data
-    if (!prevClose || prevClose <= 0) {
-      if (validCloses.length >= 2) {
-        prevClose = validCloses[validCloses.length - 2];
-        console.log(`📊 ${symbol}: Using second last close as previous: ${prevClose}`);
-      }
-    }
-    
-    // Priority 3: If still no valid previous close, use the first valid close
-    if (!prevClose || prevClose <= 0) {
-      if (validCloses.length > 0) {
-        prevClose = validCloses[0];
-        console.log(`📊 ${symbol}: Using first valid close as previous: ${prevClose}`);
-      }
-    }
-    
-    // Priority 4: Fallback to current price (0% change)
-    if (!prevClose || prevClose <= 0) {
-      prevClose = price;
-      console.log(`📊 ${symbol}: Using current price as previous (fallback)`);
-    }
+ // ── IMPROVED: Get the MOST RECENT price ──
+let price = meta.regularMarketPrice || null;
+console.log(`📊 ${symbol}: meta.regularMarketPrice = ${price}`);
+
+if (!price || price <= 0) {
+  price = validCloses[validCloses.length - 1];
+  console.log(`📊 ${symbol}: Using last valid close as price: ${price}`);
+}
+
+// ── FIX: Calculate previous close from historical data ──
+let prevClose = null;
+
+// Method 1: Use the second last close from historical data (MOST RELIABLE for stocks with data issues)
+if (validCloses.length >= 2) {
+  // Get the last two valid closes
+  const lastClose = validCloses[validCloses.length - 1];
+  const secondLastClose = validCloses[validCloses.length - 2];
+  
+  // Use the second last close as the previous close
+  prevClose = secondLastClose;
+  console.log(`📊 ${symbol}: Using second last close as previous: ${prevClose}`);
+  console.log(`📊 ${symbol}: Last close: ${lastClose}, Previous: ${prevClose}`);
+}
+
+// Method 2: If that fails, try meta.previousClose
+if (!prevClose || prevClose <= 0) {
+  prevClose = meta.previousClose || meta.regularMarketPreviousClose || meta.chartPreviousClose || null;
+  console.log(`📊 ${symbol}: Using meta previous close: ${prevClose}`);
+}
+
+// Method 3: Fallback to current price (0% change)
+if (!prevClose || prevClose <= 0) {
+  prevClose = price;
+  console.log(`📊 ${symbol}: Using current price as previous (fallback)`);
+}
     
     // Calculate change based on the most accurate data
     const change = price - prevClose;

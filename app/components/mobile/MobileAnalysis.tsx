@@ -236,49 +236,51 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
   };
 
   const reFetchAnalysis = async (symbol: string) => {
-    if (!symbol) return;
-    setIsLoading(true);
-    try {
-      const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          message: symbol, 
-          language: langKey,
-          useAI: useAIEnhancement
-        }),
-      });
-      const data = await response.json();
-      setAnalysisData({
-        symbol: symbol,
-        summary: data.text || data.summary,
-        price: data.price || "N/A",
-        rsi: data.rsi || "N/A",
-        macd: data.macd || "N/A",
-        marketCap: data.marketCap || "N/A",
-        peRatio: data.peRatio || "N/A",
-        volume: data.volume || "N/A",
-        historical: data.historical || [],
-        change: data.change,
-        changePercent: data.changePercent,
-        companyName: data.companyName,
-        currency: data.currency,
-        sma20: data.sma20,
-        sma50: data.sma50,
-        volatility: data.volatility,
-        avgVolume: data.avgVolume,
-        dayLow: data.dayLow,
-        dayHigh: data.dayHigh,
-        specificAnalysis: data.specificAnalysis
-      });
-    } catch (error) {
-      console.error('Re-fetch error:', error);
-    } finally {
-      setIsLoading(false);
-      setIsLanguageSwitching(false);
-    }
-  };
+  if (!symbol) return;
+  setIsLoading(true);
+  try {
+    const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        message: symbol, 
+        language: langKey,
+        useAI: useAIEnhancement
+      }),
+    });
+    const data = await response.json();
+    setAnalysisData({
+      symbol: symbol,
+      summary: data.text || data.summary,
+      price: data.price || "N/A",
+      rsi: data.rsi || "N/A",
+      macd: data.macd || "N/A",
+      marketCap: data.marketCap || "N/A",
+      peRatio: data.peRatio || "N/A",
+      volume: data.volume || "N/A",
+      historical: data.historical || [],
+      change: data.change,
+      changePercent: data.changePercent,
+      companyName: data.companyName,
+      currency: data.currency,
+      sma20: data.sma20,
+      sma50: data.sma50,
+      volatility: data.volatility,
+      avgVolume: data.avgVolume,
+      dayLow: data.dayLow,
+      dayHigh: data.dayHigh,
+      specificAnalysis: data.specificAnalysis,
+      stockScore: data.stockScore,  // ✅ ADD THIS
+      scoreText: data.scoreText,    // ✅ ADD THIS (optional)
+    });
+  } catch (error) {
+    console.error('Re-fetch error:', error);
+  } finally {
+    setIsLoading(false);
+    setIsLanguageSwitching(false);
+  }
+};
 
   const handleAnalyze = async () => {
   if (!inputValue.trim()) return;
@@ -343,33 +345,36 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
       avgVolume: data.avgVolume,
       dayLow: data.dayLow,
       dayHigh: data.dayHigh,
-      specificAnalysis: data.specificAnalysis
+      specificAnalysis: data.specificAnalysis,
+      stockScore: data.stockScore,  // ✅ ADD THIS
+      scoreText: data.scoreText,    // ✅ ADD THIS (optional)
     });
-      } catch (error) {
-      console.error('Analysis error:', error);
-      const errorMsg = langKey === 'Traditional Chinese' ? `無法分析 ${inputValue.trim().toUpperCase()}，請重新輸入正確的股票代號。` :
-                       langKey === 'Simplified Chinese' ? `无法分析 ${inputValue.trim().toUpperCase()}，请重新输入正确的股票代码。` :
-                       `Unable to analyze ${inputValue.trim().toUpperCase()}. Please try to enter a correct stock symbol again.`;
-      
-      setAnalysisData({ 
-        symbol: inputValue.trim().toUpperCase(), 
-        summary: errorMsg,
-        price: "N/A",
-        change: null,
-        changePercent: null,
-        companyName: null,
-        currency: null,
-        rsi: "N/A",
-        macd: "N/A",
-        trend: "N/A",
-        marketCap: "N/A",
-        peRatio: "N/A",
-        volume: "N/A",
-        historical: [],
-      });
-    } finally {
-      setIsLoading(false);
-    }
+  } catch (error) {
+    console.error('Analysis error:', error);
+    const errorMsg = langKey === 'Traditional Chinese' ? `無法分析 ${inputValue.trim().toUpperCase()}，請重新輸入正確的股票代號。` :
+                     langKey === 'Simplified Chinese' ? `无法分析 ${inputValue.trim().toUpperCase()}，请重新输入正确的股票代码。` :
+                     `Unable to analyze ${inputValue.trim().toUpperCase()}. Please try to enter a correct stock symbol again.`;
+    
+    setAnalysisData({ 
+      symbol: inputValue.trim().toUpperCase(), 
+      summary: errorMsg,
+      price: "N/A",
+      change: null,
+      changePercent: null,
+      companyName: null,
+      currency: null,
+      rsi: "N/A",
+      macd: "N/A",
+      trend: "N/A",
+      marketCap: "N/A",
+      peRatio: "N/A",
+      volume: "N/A",
+      historical: [],
+      stockScore: null,  // ✅ ADD THIS
+    });
+  } finally {
+    setIsLoading(false);
+  }
 };
 
   const handleMicToggle = () => {

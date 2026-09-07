@@ -135,9 +135,38 @@ async function fetchRealStockData(symbol: string) {
     
     if (validCloses.length === 0) return null;
     
-    const price = meta.regularMarketPrice;
-    const previousClose = meta.previousClose || validCloses[validCloses.length - 2] || price;
-    const changePercent = ((price - previousClose) / previousClose) * 100;
+    // ── FIX: Get price and previous close correctly ──
+    // Priority 1: regularMarketPrice (most up-to-date)
+    const price = meta.regularMarketPrice || validCloses[validCloses.length - 1];
+    
+    // Priority 1 for previous close: meta.previousClose (MOST ACCURATE)
+    // ── FIX: Calculate previous close from historical data ──
+let previousClose = null;
+
+// Method 1: Use the second last close from historical data (MOST RELIABLE)
+if (validCloses.length >= 2) {
+  const lastClose = validCloses[validCloses.length - 1];
+  previousClose = validCloses[validCloses.length - 2];
+  console.log(`📊 ${symbol}: Using second last close as previous: ${previousClose}`);
+  console.log(`📊 ${symbol}: Last close: ${lastClose}, Previous: ${previousClose}`);
+}
+
+// Method 2: If that fails, try meta.previousClose
+if (!previousClose || previousClose <= 0) {
+  previousClose = meta.previousClose || meta.regularMarketPreviousClose || meta.chartPreviousClose || null;
+  console.log(`📊 ${symbol}: Using meta previous close: ${previousClose}`);
+}
+
+// Method 3: Fallback to current price (0% change)
+if (!previousClose || previousClose <= 0) {
+  previousClose = price;
+}
+
+// Calculate change percentage
+const changePercent = ((price - previousClose) / previousClose) * 100;
+    
+    console.log(`📊 ${symbol}: Price: ${price}, Previous Close: ${previousClose}, Change: ${changePercent.toFixed(2)}%`);
+    
     const dayLow = meta.regularMarketDayLow || null;
     const dayHigh = meta.regularMarketDayHigh || null;
     const rsi = calculateRSI(validCloses);
@@ -151,6 +180,7 @@ async function fetchRealStockData(symbol: string) {
     return { 
       price, 
       changePercent,
+      previousClose, // Add this so we can see it
       dayLow,
       dayHigh,
       rsi, 
