@@ -602,10 +602,14 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
         </button>
         <input
           type="text"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder={getPlaceholder()}
-          onKeyPress={(e) => e.key === 'Enter' && handleSubmit()}
+          onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
           style={{
             flex: 1,
             padding: '10px 14px',
