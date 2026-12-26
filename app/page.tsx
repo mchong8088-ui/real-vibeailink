@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from 'react'; 
+import React, { useState, useEffect } from 'react';
 import { SourceMenu } from './components/features/controls/SourceMenu';
 import { SmartInputSystem } from './components/features/controls/SmartInputSystem';
 import { StockAnalysisModule } from './components/features/stock-analysis/StockAnalysisModule';
@@ -7,7 +7,7 @@ import { PortfolioModule } from './components/features/portfolio/PortfolioModule
 import { AIResearchAssistantModal } from './components/AIResearchAssistant';
 import { VoiceProviderModal } from './components/VoiceProviderModal';
 import { AuthModal } from './components/modals/AuthModal';
-import { LanguageToggle } from './components/layout/LanguageToggle'; 
+import { LanguageToggle } from './components/layout/LanguageToggle';
 import { VoiceSelector } from './components/layout/VoiceSelector';
 import { AboutSection } from './components/sections/AboutSection';
 import { FeaturesSection } from './components/sections/FeaturesSection';
@@ -39,7 +39,10 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
       return (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', flexDirection: 'column', gap: '16px' }}>
           <h2>Something went wrong</h2>
-          <button onClick={() => window.location.reload()} style={{ padding: '8px 16px', backgroundColor: '#2563EB', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+          <button
+            onClick={() => window.location.reload()}
+            style={{ padding: '8px 16px', backgroundColor: '#2563EB', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+          >
             Reload Page
           </button>
         </div>
@@ -51,7 +54,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
 export default function VibeAiMaster() {
   const { t, language, setLanguage } = useLanguage();
-  
+
   const [mounted, setMounted] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [systemState, setSystemState] = useState({ os: "Detecting...", isMobile: false });
@@ -66,7 +69,7 @@ export default function VibeAiMaster() {
   const [isLoading, setIsLoading] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
-  
+
   // Modals & Button Toggles
   const [showVoiceProvider, setShowVoiceProvider] = useState(false);
   const [showAIAssistant, setShowAIAssistant] = useState(false);
@@ -93,12 +96,20 @@ export default function VibeAiMaster() {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+  // Restore any saved voice name or language from localStorage
   useEffect(() => {
     const savedVoice = localStorage.getItem('preferredVoice');
-    if (savedVoice === 'Cantonese' || savedVoice === 'Mandarin' || savedVoice === 'English' || savedVoice === 'Taiwanese') {
+    if (savedVoice && savedVoice.trim() !== '') {
       setVoiceLanguage(savedVoice);
     }
   }, []);
+
+  const handleVoiceChange = (voice: string) => {
+    setVoiceLanguage(voice);
+    if (typeof window !== 'undefined' && voice) {
+      localStorage.setItem('preferredVoice', voice);
+    }
+  };
 
   const fetchUserProfile = async (userId: string, email: string) => {
     try {
@@ -107,7 +118,7 @@ export default function VibeAiMaster() {
         .select('*')
         .eq('id', userId)
         .single();
-      
+
       if (data && !error) {
         setProfile(data);
       } else {
@@ -121,7 +132,7 @@ export default function VibeAiMaster() {
           })
           .select()
           .single();
-        
+
         if (newProfile && !insertError) {
           setProfile(newProfile);
         }
@@ -138,7 +149,7 @@ export default function VibeAiMaster() {
         fetchUserProfile(session.user.id, session.user.email);
       }
     });
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user || null);
       if (event === 'SIGNED_IN' && session?.user) {
@@ -148,12 +159,12 @@ export default function VibeAiMaster() {
         setProfile(null);
       }
     });
-    
+
     return () => subscription.unsubscribe();
   }, []);
 
-  useEffect(() => { 
-    setIsHydrated(true); 
+  useEffect(() => {
+    setIsHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -163,7 +174,7 @@ export default function VibeAiMaster() {
     if (navigator.userAgent.indexOf("Win") !== -1) detectedOS = "Windows";
     if (navigator.userAgent.indexOf("Mac") !== -1) detectedOS = "macOS";
     setSystemState({ os: detectedOS, isMobile: isMobileDevice });
-    
+
     fetchStockOfTheDay();
   }, []);
 
@@ -196,22 +207,22 @@ export default function VibeAiMaster() {
 
   const checkCreditsBeforeAnalysis = async (): Promise<boolean> => {
     if (!user) {
-      const langMsg = language === 'Traditional Chinese' ? '請先登入' : 
-                      language === 'Simplified Chinese' ? '请先登录' : 
+      const langMsg = language === 'Traditional Chinese' ? '請先登入' :
+                      language === 'Simplified Chinese' ? '请先登录' :
                       'Please login first';
       alert(langMsg);
       setIsAuthOpen(true);
       return false;
     }
-    
+
     if (!profile) {
       alert('User profile not found. Please contact support.');
       return false;
     }
-    
+
     if (profile.credits <= 0) {
-      const langMsg = language === 'Traditional Chinese' ? '積分不足，是否升級計劃？' : 
-                      language === 'Simplified Chinese' ? '积分不足，是否升级计划？' : 
+      const langMsg = language === 'Traditional Chinese' ? '積分不足，是否升級計劃？' :
+                      language === 'Simplified Chinese' ? '积分不足，是否升级计划？' :
                       'Insufficient credits. Would you like to upgrade?';
       const confirmUpgrade = confirm(langMsg);
       if (confirmUpgrade) {
@@ -219,14 +230,14 @@ export default function VibeAiMaster() {
       }
       return false;
     }
-    
+
     return true;
   };
 
   const handleAnalyzeRequest = async (ticker: string, attachments?: any[], useAI?: boolean) => {
     const hasCredits = await checkCreditsBeforeAnalysis();
     if (!hasCredits) return;
-    
+
     setIsLoading(true);
     try {
       let userContent = null;
@@ -236,28 +247,33 @@ export default function VibeAiMaster() {
           userContent = attachment.content;
         }
       }
-      
+
       const endpoint = (useAI || enableAIEnhancement) ? '/api/chat/ai-enhanced' : '/api/chat';
-      
+
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          message: ticker, 
+        body: JSON.stringify({
+          message: ticker,
           language: language,
           userContent: userContent,
           useAI: useAI || enableAIEnhancement
         }),
       });
-      
+
       const data = await response.json();
-      
+
       if (!data.success) {
         throw new Error(data.summary || 'Analysis failed');
       }
-      
+
       setAnalysisData(data);
-      
+
+      // Refresh profile so deducted credit count stays in sync
+      if (user?.id) {
+        fetchUserProfile(user.id, user.email || '');
+      }
+
       setTimeout(() => {
         const analysisElement = document.getElementById('analysis-content');
         if (analysisElement) {
@@ -269,9 +285,9 @@ export default function VibeAiMaster() {
       const errorMsg = language === 'Traditional Chinese' ? `無法分析 ${ticker}，請重新輸入。` :
                        language === 'Simplified Chinese' ? `无法分析 ${ticker}，请重新输入。` :
                        `Unable to analyze ${ticker}. Please try again.`;
-      
-      setAnalysisData({ 
-        symbol: ticker, 
+
+      setAnalysisData({
+        symbol: ticker,
         summary: errorMsg
       });
     } finally {
@@ -284,10 +300,10 @@ export default function VibeAiMaster() {
       const response = await fetch('/api/billing/create-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          priceId, 
-          userId: user?.id, 
-          successUrl: `${window.location.origin}/success`, 
+        body: JSON.stringify({
+          priceId,
+          userId: user?.id,
+          successUrl: `${window.location.origin}/success`,
           cancelUrl: window.location.href,
           planId: planId
         }),
@@ -298,8 +314,8 @@ export default function VibeAiMaster() {
       } else {
         alert('Unable to process payment. Please try again.');
       }
-    } catch (error) { 
-      alert('Unable to process payment. Please try again.'); 
+    } catch (error) {
+      alert('Unable to process payment. Please try again.');
     }
   };
 
@@ -480,12 +496,10 @@ export default function VibeAiMaster() {
     }
   };
 
-  // Handle mobile auth open
   const handleMobileAuthOpen = () => {
     setIsAuthOpen(true);
   };
 
-  // Close auth modal
   const handleCloseAuth = () => {
     setIsAuthOpen(false);
   };
@@ -594,14 +608,14 @@ export default function VibeAiMaster() {
   return (
     <ErrorBoundary>
       <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', width: '100%', overflow: 'hidden', backgroundColor: '#f0f0f0' }}>
-        {/* Header Bar - Removed WATCHLIST text, only keep icon */}
+        {/* Header Bar */}
         <div style={{ backgroundColor: 'white', padding: '12px 24px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <h1 style={{ fontSize: '22px', fontWeight: '900', fontStyle: 'italic', color: '#DC2626', margin: 0 }}>vibeAiLink</h1>
           <div style={{ display: 'flex', gap: '32px' }}>
             {['analysis', 'portfolio', 'about', 'features', 'pricing'].map(v => (
-              <button 
-                key={v} 
-                onClick={() => setCurrentView(v as any)} 
+              <button
+                key={v}
+                onClick={() => setCurrentView(v as any)}
                 style={{ fontSize: '14px', fontWeight: currentView === v ? 'bold' : 'normal', color: currentView === v ? '#2563EB' : '#6B7280', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', borderBottom: currentView === v ? '2px solid #2563EB' : 'none' }}
               >
                 {v === 'analysis' ? text.aiStock : v === 'portfolio' ? text.portfolio : text[v as keyof typeof text]}
@@ -609,7 +623,7 @@ export default function VibeAiMaster() {
             ))}
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-            <VoiceSelector currentVoice={voiceLanguage} onVoiceChange={setVoiceLanguage} mode="voice" />
+            <VoiceSelector currentVoice={voiceLanguage} onVoiceChange={handleVoiceChange} mode="voice" />
             <LanguageToggle currentLang={language} onLangChange={setLanguage as any} />
             {user ? (
               <div style={{ position: 'relative' }}>
@@ -621,12 +635,12 @@ export default function VibeAiMaster() {
                 </button>
                 {showUserMenu && (
                   <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', zIndex: 100 }}>
-                    <UserMenu 
-                      user={user} 
-                      profile={profile} 
-                      onLogout={handleLogout} 
-                      onOpenPricingPage={() => { setShowUserMenu(false); setCurrentView('pricing'); }} 
-                      onSelectPlan={handleSelectPlan} 
+                    <UserMenu
+                      user={user}
+                      profile={profile}
+                      onLogout={handleLogout}
+                      onOpenPricingPage={() => { setShowUserMenu(false); setCurrentView('pricing'); }}
+                      onSelectPlan={handleSelectPlan}
                       onClose={() => setShowUserMenu(false)}
                       onAnalyzeStock={(symbol) => handleAnalyzeRequest(symbol, [], false)}
                     />
@@ -650,7 +664,7 @@ export default function VibeAiMaster() {
               Michael & Sofia
             </h2>
             <p style={{ fontSize: '14px', fontWeight: '600', color: '#2563EB', textAlign: 'center', margin: '0' }}>{text.financeText}</p>
-            
+
             {/* Quick Watchlist Stats */}
             <div style={{ marginTop: '16px', padding: '10px 16px', backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: '12px', width: '100%', textAlign: 'center' }}>
               <span style={{ fontSize: '12px', color: '#6B7280' }}>
@@ -678,11 +692,11 @@ export default function VibeAiMaster() {
                     </div>
                   )}
 
-                  <StockAnalysisModule 
-                    t={t} 
-                    data={analysisData} 
-                    isLoading={isLoading} 
-                    langKey={language} 
+                  <StockAnalysisModule
+                    t={t}
+                    data={analysisData}
+                    isLoading={isLoading}
+                    langKey={language}
                     onAnalyze={(symbol) => handleAnalyzeRequest(symbol, [], enableAIEnhancement)}
                     user={user}
                     profile={profile}
@@ -699,7 +713,7 @@ export default function VibeAiMaster() {
             {/* Bottom Controls */}
             <div style={{ backgroundColor: 'white', padding: '8px 16px', borderTop: '1px solid #E5E7EB', flexShrink: 0 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-                <button 
+                <button
                   onClick={() => setShowVoiceProvider(true)}
                   style={{
                     backgroundColor: '#10B981', color: 'white', border: 'none',
@@ -710,7 +724,7 @@ export default function VibeAiMaster() {
                   {text.voiceProviderBtn}
                 </button>
 
-                <button 
+                <button
                   onClick={() => setShowAIAssistant(true)}
                   style={{
                     backgroundColor: '#10B981', color: 'white', border: 'none',
@@ -721,7 +735,7 @@ export default function VibeAiMaster() {
                   {text.aiAssistantBtn}
                 </button>
 
-                <button 
+                <button
                   onClick={() => setEnableAIEnhancement(!enableAIEnhancement)}
                   style={{
                     backgroundColor: enableAIEnhancement ? '#059669' : '#10B981',
@@ -733,7 +747,7 @@ export default function VibeAiMaster() {
                   {text.aiEnhancementBtn} {enableAIEnhancement ? ' (ON)' : ' (OFF)'}
                 </button>
 
-                <button 
+                <button
                   onClick={() => setShowWatchlistModal(true)}
                   style={{
                     backgroundColor: '#10B981', color: 'white', border: 'none',
@@ -744,12 +758,12 @@ export default function VibeAiMaster() {
                   {text.myWatchlist}
                 </button>
               </div>
-              
-              <SmartInputSystem 
-                langKey={language} 
-                onAnalyze={(symbol, attachments) => handleAnalyzeRequest(symbol, attachments, enableAIEnhancement)} 
-                onPlusClick={() => setIsMenuOpen(true)} 
-                systemInfo={systemInfo} 
+
+              <SmartInputSystem
+                langKey={language}
+                onAnalyze={(symbol, attachments) => handleAnalyzeRequest(symbol, attachments, enableAIEnhancement)}
+                onPlusClick={() => setIsMenuOpen(true)}
+                systemInfo={systemInfo}
                 analysisText={analysisData?.summary}
                 voiceLanguage={voiceLanguage}
                 placeholder={enableAIEnhancement ? text.inputPlaceholderEnabled : text.inputPlaceholderDisabled}
@@ -773,6 +787,7 @@ export default function VibeAiMaster() {
           onClose={() => setShowVoiceProvider(false)}
           user={user}
           profile={profile}
+          initialScript={analysisData?.summary || ''}
           onUpgradePlan={() => setCurrentView('pricing')}
           langKey={language}
         />
@@ -800,7 +815,7 @@ export default function VibeAiMaster() {
         )}
 
         <SourceMenu isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onSelectSource={() => setIsMenuOpen(false)} langKey={language} />
-        
+
         {/* Desktop AuthModal */}
         {isAuthOpen && !user && (
           <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>

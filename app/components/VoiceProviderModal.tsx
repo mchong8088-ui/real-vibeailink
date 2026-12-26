@@ -1,9 +1,9 @@
 "use client";
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  X, Upload, Play, Pause, Download, Sparkles, 
-  FileText, Music, Video, Globe, Settings, AlertCircle, Loader2,
-  User, Send, CheckSquare, Square, Mail, Gauge, Mic, FileAudio
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  X, Play, Pause, Sparkles,
+  FileText, Music, Video, Loader2,
+  User, Send, Mail, Gauge, Mic, FileAudio
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { VoiceSelector } from './layout/VoiceSelector';
@@ -19,7 +19,6 @@ interface VoiceProviderModalProps {
   langKey?: string;
 }
 
-// Define voice type
 interface Voice {
   name: string;
   language: string;
@@ -27,7 +26,6 @@ interface Voice {
   quality?: string;
 }
 
-// Digital Twin Survey State
 interface SurveyState {
   isOpen: boolean;
   selectedOptions: string[];
@@ -36,7 +34,6 @@ interface SurveyState {
   submitted: boolean;
 }
 
-// Cloned Voice Interface
 interface ClonedVoice {
   id: string;
   name: string;
@@ -45,6 +42,15 @@ interface ClonedVoice {
   voiceType: string;
   timestamp: number;
 }
+
+const normalizeVoiceName = (value: string) =>
+  value.toLowerCase().replace(/[\s()-]/g, '');
+
+const langFromLangKey = (langKey: string): 'Cantonese' | 'Mandarin' | 'English' => {
+  if (langKey === 'Traditional Chinese' || langKey === 'Cantonese') return 'Cantonese';
+  if (langKey === 'Simplified Chinese' || langKey === 'Mandarin') return 'Mandarin';
+  return 'English';
+};
 
 export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   isOpen,
@@ -56,29 +62,24 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   langKey = 'English',
 }) => {
   const [script, setScript] = useState(initialScript);
-  const [language, setLanguage] = useState<'Cantonese' | 'Mandarin' | 'English'>('Cantonese');
+  const [language, setLanguage] = useState<'Cantonese' | 'Mandarin' | 'English'>(() => langFromLangKey(langKey));
   const [targetLanguage, setTargetLanguage] = useState<string>('None');
   const [voiceType, setVoiceType] = useState<'local' | 'gateway'>('local');
   const [speed, setSpeed] = useState<number>(1.0);
-  
-  // Download format selection
+
   const [downloadFormat, setDownloadFormat] = useState<'wav' | 'mp3'>('wav');
-  
-  // Scene pause controls
+
   const [enableScenePause, setEnableScenePause] = useState<boolean>(false);
   const [scenePause, setScenePause] = useState<number>(2);
-  
-  // Voice selection state
+
   const [availableVoices, setAvailableVoices] = useState<Voice[]>([]);
-  const [selectedVoice, setSelectedVoice] = useState<string>('Auto-Male');
+  const [selectedVoice, setSelectedVoice] = useState<string>('Aasing (Enhanced)');
   const [isLoadingVoices, setIsLoadingVoices] = useState(false);
 
-  // Voice Cloner state
   const [showVoiceCloner, setShowVoiceCloner] = useState(false);
   const [clonedVoices, setClonedVoices] = useState<ClonedVoice[]>([]);
   const [selectedClonedVoice, setSelectedClonedVoice] = useState<string | null>(null);
 
-  // Uploaded audio file state
   const [uploadedAudioFile, setUploadedAudioFile] = useState<File | null>(null);
   const [uploadedAudioUrl, setUploadedAudioUrl] = useState<string | null>(null);
   const [isAudioUploaded, setIsAudioUploaded] = useState<boolean>(false);
@@ -88,14 +89,12 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
-  // Generated Outputs
   const [generatedMp3Base64, setGeneratedMp3Base64] = useState<string | null>(null);
   const [generatedSrt, setGeneratedSrt] = useState<string | null>(null);
   const [generatedChapters, setGeneratedChapters] = useState<string | null>(null);
   const [generatedSegments, setGeneratedSegments] = useState<any[] | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
 
-  // Digital Twin Survey State
   const [survey, setSurvey] = useState<SurveyState>({
     isOpen: false,
     selectedOptions: [],
@@ -105,15 +104,14 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const uploadedAudioUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Web Speech API state
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const [availableWebVoices, setAvailableWebVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedWebVoice, setSelectedWebVoice] = useState<SpeechSynthesisVoice | null>(null);
 
-  // Survey options
   const surveyOptions = [
     { id: 'youtube_intro', label: 'Create YouTube intro/outro videos' },
     { id: 'talking_avatar', label: 'Create a talking avatar of myself' },
@@ -128,80 +126,99 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   // ============================================
   // CHECK: Web vs Local vs Mobile
   // ============================================
-  const isWeb = typeof window !== 'undefined' && 
-    (window.location.hostname.includes('vercel.app') || 
+  const isWeb = typeof window !== 'undefined' &&
+    (window.location.hostname.includes('vercel.app') ||
      window.location.hostname.includes('vibeailink.com'));
-  
-  const isMobileDevice = typeof window !== 'undefined' && 
+
+  const isMobileDevice = typeof window !== 'undefined' &&
     (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 768);
-  
-  const isMacOS = typeof window !== 'undefined' && 
-    navigator.userAgent.indexOf('Mac') !== -1 && !isMobileDevice;
 
-  const isCantoneseAvailable = !isWeb && isMacOS;
-
-  // Check if Web Speech API is available (for mobile fallback)
   const isWebSpeechAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
+  // Keep ref in sync for unmount cleanup
+  useEffect(() => {
+    uploadedAudioUrlRef.current = uploadedAudioUrl;
+  }, [uploadedAudioUrl]);
+
+  // Sync script and language when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      if (initialScript) setScript(initialScript);
+      setLanguage(langFromLangKey(langKey));
+      const savedVoice = typeof localStorage !== 'undefined' ? localStorage.getItem('preferredVoice') : null;
+      if (savedVoice) {
+        setSelectedVoice(savedVoice);
+      }
+    }
+  }, [isOpen, initialScript, langKey]);
+
   // ============================================
-  // Web Speech API Voice Selection (Same as AI Assistant)
+  // Web Speech API Voice Selection
   // ============================================
+  const findBestWebVoice = useCallback(
+    (voices: SpeechSynthesisVoice[], voiceName: string, targetLang: 'Cantonese' | 'Mandarin' | 'English'): SpeechSynthesisVoice | null => {
+      if (!voices.length) return null;
+
+      // 1. Exact/partial match against user's chosen voice name (e.g., "Aasing (Enhanced)", "Sinji")
+      if (voiceName && !voiceName.startsWith('cloned-') && !voiceName.startsWith('Auto-')) {
+        const normalizedTarget = normalizeVoiceName(voiceName);
+        const exact = voices.find(
+          v => normalizeVoiceName(v.name) === normalizedTarget || normalizeVoiceName(v.name).includes(normalizedTarget)
+        );
+        if (exact) return exact;
+      }
+
+      // 2. Match by target language
+      if (targetLang === 'Cantonese') {
+        return (
+          voices.find(v => /aasing|sinji|danny|google 粵語/i.test(v.name)) ||
+          voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
+          voices.find(v => /zh-hk|cantonese|粵語|hong kong/i.test(`${v.name} ${v.lang}`)) ||
+          voices.find(v => /zh-tw/i.test(v.lang)) ||
+          voices.find(v => v.lang.startsWith('zh')) ||
+          voices[0]
+        );
+      }
+
+      if (targetLang === 'Mandarin') {
+        return (
+          voices.find(v => /tingting|ting-ting|han|lili|tiantian/i.test(v.name)) ||
+          voices.find(v => /zh-cn/i.test(v.lang)) ||
+          voices.find(v => /zh-cn|mandarin|普通话|chinese/i.test(`${v.name} ${v.lang}`)) ||
+          voices.find(v => v.lang.startsWith('zh')) ||
+          voices[0]
+        );
+      }
+
+      return (
+        voices.find(v => /samantha|alex|daniel|victoria/i.test(v.name)) ||
+        voices.find(v => v.lang.startsWith('en')) ||
+        voices[0]
+      );
+    },
+    []
+  );
 
   useEffect(() => {
-    if (isWebSpeechAvailable) {
-      const updateVoices = () => {
-        const voices = window.speechSynthesis.getVoices();
-        setAvailableWebVoices(voices);
-        
-        // Find best voice for current language
-        const bestVoice = findBestWebVoice(voices);
-        setSelectedWebVoice(bestVoice);
-        
-        console.log('🔊 Available Web Speech voices:', voices.map(v => `${v.name} (${v.lang})`).join(', '));
-        console.log('🔊 Selected Web Speech voice:', bestVoice?.name, bestVoice?.lang);
-      };
-      
-      updateVoices();
-      window.speechSynthesis.onvoiceschanged = updateVoices;
-    }
-  }, [isWebSpeechAvailable]);
+    if (!isWebSpeechAvailable) return;
 
-  const findBestWebVoice = (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null => {
-    // Try to find Cantonese voice
-    const cantonesePatterns = ['zh-hk', 'cantonese', '粵語', 'hong kong'];
-    for (const pattern of cantonesePatterns) {
-      const found = voices.find(v => 
-        v.lang.toLowerCase().includes(pattern) || 
-        v.name.toLowerCase().includes(pattern)
-      );
-      if (found) return found;
-    }
-    
-    // Try Mandarin
-    const mandarinPatterns = ['zh-cn', 'mandarin', 'chinese', '普通话'];
-    for (const pattern of mandarinPatterns) {
-      const found = voices.find(v => 
-        v.lang.toLowerCase().includes(pattern) || 
-        v.name.toLowerCase().includes(pattern)
-      );
-      if (found) return found;
-    }
-    
-    // Any Chinese voice
-    const found = voices.find(v => 
-      v.lang.startsWith('zh') || 
-      v.lang.startsWith('chi')
-    );
-    if (found) return found;
-    
-    // Default to first available
-    return voices.length > 0 ? voices[0] : null;
-  };
+    const updateVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      setAvailableWebVoices(voices);
+      const bestVoice = findBestWebVoice(voices, selectedVoice, language);
+      setSelectedWebVoice(bestVoice);
+    };
+
+    updateVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', updateVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', updateVoices);
+    };
+  }, [isWebSpeechAvailable, selectedVoice, language, findBestWebVoice]);
 
   // ============================================
-  // Web Speech API Preview (Mobile Fallback)
+  // Web Speech API Preview
   // ============================================
-
   const speakWithWebSpeech = (text: string): Promise<void> => {
     return new Promise((resolve, reject) => {
       if (!isWebSpeechAvailable) {
@@ -209,13 +226,18 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         return;
       }
 
-      // Cancel any ongoing speech
       window.speechSynthesis.cancel();
 
       const utterance = new SpeechSynthesisUtterance(text);
       utteranceRef.current = utterance;
-      
-      // Set language
+
+      const bestVoice =
+        findBestWebVoice(
+          availableWebVoices.length ? availableWebVoices : window.speechSynthesis.getVoices(),
+          selectedVoice,
+          language
+        ) || selectedWebVoice;
+
       if (language === 'Cantonese') {
         utterance.lang = 'zh-HK';
       } else if (language === 'Mandarin') {
@@ -223,35 +245,32 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       } else {
         utterance.lang = 'en-US';
       }
-      
-      // Set speed
+
       utterance.rate = speed;
       utterance.pitch = 1;
       utterance.volume = 1;
-      
-      // Use selected voice if available
-      if (selectedWebVoice) {
-        utterance.voice = selectedWebVoice;
-        console.log('🔊 Using Web Speech voice:', selectedWebVoice.name, selectedWebVoice.lang);
+
+      if (bestVoice) {
+        utterance.voice = bestVoice;
+        utterance.lang = bestVoice.lang || utterance.lang;
+        console.log('🔊 Using Web Speech voice:', bestVoice.name, bestVoice.lang);
       }
-      
+
       utterance.onstart = () => {
-        console.log('🔊 Web Speech started');
         setIsPlayingAudio(true);
       };
-      
+
       utterance.onend = () => {
-        console.log('🔊 Web Speech ended');
         setIsPlayingAudio(false);
         resolve();
       };
-      
+
       utterance.onerror = (event) => {
         console.error('🔊 Web Speech error:', event);
         setIsPlayingAudio(false);
         reject(new Error(`Speech error: ${event.error}`));
       };
-      
+
       window.speechSynthesis.speak(utterance);
     });
   };
@@ -259,14 +278,12 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   // ============================================
   // VOICE CLONER FUNCTIONS
   // ============================================
-
   const loadClonedVoices = () => {
     try {
       const saved = localStorage.getItem('clonedVoices');
       if (saved) {
         const voices = JSON.parse(saved);
         setClonedVoices(voices);
-        console.log('📁 Loaded cloned voices:', voices.length);
       }
     } catch (error) {
       console.error('Failed to load cloned voices:', error);
@@ -290,7 +307,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       voiceType: voiceData.voiceType || 'web-speech-api',
       timestamp: Date.now()
     };
-    
+
     const updated = [...clonedVoices, newVoice];
     setClonedVoices(updated);
     saveClonedVoices(updated);
@@ -308,18 +325,16 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   };
 
   // ============================================
-  // DEFINE FUNCTIONS FIRST
+  // VOICE LIST & LANGUAGE HELPERS
   // ============================================
-
   const loadAvailableVoices = async () => {
     setIsLoadingVoices(true);
     try {
       const response = await fetch('/api/voices');
       const data = await response.json();
-      
+
       if (data.success && data.voices) {
         setAvailableVoices(data.voices);
-        console.log('Available voices loaded:', data.voices);
       }
     } catch (error) {
       console.error('Failed to load voices:', error);
@@ -329,30 +344,27 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   };
 
   const handleVoiceChange = (voice: string) => {
-    // Check if it's a cloned voice
     if (voice.startsWith('cloned-')) {
       setSelectedClonedVoice(voice);
       setSelectedVoice(voice);
     } else {
       setSelectedClonedVoice(null);
       setSelectedVoice(voice);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('preferredVoice', voice);
+      }
+      // Keep language dropdown aligned with chosen voice
+      if (/aasing|sinji|danny/i.test(voice)) {
+        setLanguage('Cantonese');
+      } else if (/tingting|ting-ting|han|lili|tiantian/i.test(voice)) {
+        setLanguage('Mandarin');
+      } else if (/samantha|victoria|alex|fred|nick/i.test(voice)) {
+        setLanguage('English');
+      }
     }
   };
 
   const handleLanguageChange = (newLang: 'Cantonese' | 'Mandarin' | 'English') => {
-    if ((isWeb || isMobileDevice) && newLang === 'Cantonese') {
-      const msg = langKey === 'Traditional Chinese' 
-        ? '粵語語音在網頁版及手機版將使用瀏覽器語音（Web Speech API）作為替代。\n\n如需純正粵語發音，請使用桌面版 macOS 應用程式。'
-        : langKey === 'Simplified Chinese'
-        ? '粤语语音在网页版及手机版将使用浏览器语音（Web Speech API）作为替代。\n\n如需纯正粤语发音，请使用桌面版 macOS 应用程序。'
-        : 'Cantonese on web and mobile will use browser speech (Web Speech API) as fallback.\n\nFor authentic Cantonese, please use the desktop macOS app.';
-      
-      alert(msg);
-      setLanguage(newLang);
-      loadAvailableVoices();
-      return;
-    }
-    
     setLanguage(newLang);
     loadAvailableVoices();
   };
@@ -371,7 +383,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
     const hasChinese = containsChinese(script);
     const hasEnglish = /[a-zA-Z]/.test(script);
     const isChinese = isChineseText(script);
-    
+
     if (isChinese && language === 'English') {
       return '⚠️ Warning: You have Chinese text but selected English voice. This will not pronounce correctly. Please select Cantonese or Mandarin.';
     }
@@ -393,7 +405,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   // ============================================
   // AUDIO FILE UPLOAD FUNCTIONS
   // ============================================
-
   const handleAudioFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -419,8 +430,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
     audio.onloadedmetadata = () => {
       setAudioDuration(audio.duration);
     };
-
-    console.log('📁 Audio file uploaded:', file.name, file.size, 'bytes');
   };
 
   const clearUploadedAudio = () => {
@@ -439,16 +448,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   // ============================================
   // SURVEY FUNCTIONS
   // ============================================
-
-  const toggleSurveyOption = (optionId: string) => {
-    setSurvey(prev => ({
-      ...prev,
-      selectedOptions: prev.selectedOptions.includes(optionId)
-        ? prev.selectedOptions.filter(id => id !== optionId)
-        : [...prev.selectedOptions, optionId]
-    }));
-  };
-
   const handleSurveySubmit = async () => {
     if (survey.selectedOptions.length === 0 && !survey.customFeedback.trim()) {
       alert('Please select at least one option or provide feedback.');
@@ -515,7 +514,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   // ============================================
   // USE EFFECTS
   // ============================================
-
   useEffect(() => {
     if (isOpen) {
       loadAvailableVoices();
@@ -524,31 +522,24 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    if ((isWeb || isMobileDevice) && language === 'Cantonese') {
-      console.log('Cantonese selected on web/mobile - using Web Speech API fallback');
-    }
-  }, [isWeb, isMobileDevice, language]);
-
-  useEffect(() => {
     return () => {
       if (audioRef.current?.src) {
         URL.revokeObjectURL(audioRef.current.src);
       }
-      if (uploadedAudioUrl) {
-        URL.revokeObjectURL(uploadedAudioUrl);
+      if (uploadedAudioUrlRef.current) {
+        URL.revokeObjectURL(uploadedAudioUrlRef.current);
       }
       if (isWebSpeechAvailable) {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [isWebSpeechAvailable]);
 
   if (!isOpen) return null;
 
   // ============================================
   // EVENT HANDLERS
   // ============================================
-
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -564,7 +555,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
   };
 
   const handleAudioPreview = async () => {
-    // If there's an uploaded audio file, play it
     if (uploadedAudioUrl) {
       if (audioRef.current) {
         audioRef.current.src = uploadedAudioUrl;
@@ -584,14 +574,11 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       alert("Please enter some script text first.");
       return;
     }
-    
-    // Use Web Speech API for preview on mobile/web (like AI Assistant)
+
     if (isWeb || isMobileDevice) {
-      console.log('📱 Using Web Speech API for preview (mobile/web fallback)');
       setIsPreviewing(true);
-      
+      setPreviewError(null);
       try {
-        // Get the text to speak (first 200 chars)
         const previewText = script.slice(0, 200);
         await speakWithWebSpeech(previewText);
       } catch (err) {
@@ -604,7 +591,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       return;
     }
 
-    // Desktop macOS - use the original API
     if (isChineseText(script) && language === 'English') {
       const confirmSwitch = confirm(
         "You have Chinese text but selected English voice. This will not pronounce correctly. Would you like to switch to Cantonese or Mandarin?"
@@ -614,7 +600,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         await loadAvailableVoices();
       }
     }
-    
+
     setIsPreviewing(true);
     setPreviewError(null);
 
@@ -624,9 +610,9 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       const res = await fetch('/api/youtube/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           script: script.slice(0, 200),
-          language, 
+          language,
           langCode,
           speed,
           voiceType,
@@ -640,7 +626,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       }
 
       const blob = await res.blob();
-      
+
       if (!blob || blob.size === 0) {
         throw new Error("Generated audio is empty");
       }
@@ -650,11 +636,11 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       }
 
       const url = URL.createObjectURL(blob);
-      
+
       if (audioRef.current) {
         audioRef.current.src = url;
         audioRef.current.load();
-        
+
         try {
           await audioRef.current.play();
           setIsPlayingAudio(true);
@@ -699,11 +685,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         "You have Chinese text but selected English voice. This will not pronounce correctly. Would you like to switch to Cantonese or Mandarin?"
       );
       if (confirmSwitch) {
-        if (isWeb || isMobileDevice) {
-          setLanguage('Mandarin');
-        } else {
-          setLanguage('Cantonese');
-        }
+        setLanguage('Cantonese');
         await loadAvailableVoices();
       }
     }
@@ -730,15 +712,11 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       });
 
       const voiceData = await voiceRes.json();
-      console.log('=== VOICE API RESPONSE ===');
-      console.log('Success:', voiceData.success);
 
       if (voiceData.success) {
         const cleanAudio = voiceData.audio.replace(/\s/g, '');
-        console.log('Clean audio data length:', cleanAudio.length);
-        
         setGeneratedMp3Base64(cleanAudio);
-        
+
         const actualDuration = voiceData.duration || 0;
         setAudioDuration(actualDuration);
 
@@ -755,8 +733,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         });
 
         const subData = await subRes.json();
-        console.log('=== SUBTITLE API RESPONSE ===');
-        
+
         if (subData.success) {
           setGeneratedSrt(subData.srt);
           setGeneratedChapters(subData.youtubeChapters);
@@ -764,13 +741,11 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         } else {
           console.warn('Subtitle generation warning:', subData.error);
         }
-
       } else {
         alert(voiceData.error || "Voice generation failed.");
         setIsLoading(false);
         return;
       }
-
     } catch (err) {
       console.error('Generation failed:', err);
       alert('Generation failed. Please try again.');
@@ -794,16 +769,16 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
       alert('No audio data available. Please generate audio first.');
       return;
     }
-    
+
     const timestamp = Date.now();
     const extension = downloadFormat === 'mp3' ? 'mp3' : 'wav';
     const mimeType = downloadFormat === 'mp3' ? 'audio/mpeg' : 'audio/wav';
     const filename = `vibeailink_voice_${timestamp}.${extension}`;
-    
+
     try {
       const cleanBase64 = generatedMp3Base64.replace(/\s/g, '');
       const dataUrl = `data:${mimeType};base64,${cleanBase64}`;
-      
+
       fetch(dataUrl)
         .then(response => response.blob())
         .then(blob => {
@@ -838,26 +813,8 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
     downloadFile(generatedSrt || '', filename, 'text/plain');
   };
 
-  const togglePlay = () => {
-    if (audioRef.current) {
-      if (isPlayingAudio) {
-        audioRef.current.pause();
-        setIsPlayingAudio(false);
-      } else {
-        audioRef.current.play().catch(err => {
-          console.error('Play failed:', err);
-          alert('Failed to play audio. Please try again.');
-        });
-        setIsPlayingAudio(true);
-      }
-    }
-  };
-
-  const isSubscriber = Boolean(profile?.subscription_plan && profile.subscription_plan !== 'Free Explorer');
-  const hasEnoughCredits = (profile?.credits || 0) >= 100;
-
   const charCount = script.length;
-  let baseCredits = charCount < 500 ? 2 : (charCount > 2000 ? 10 : 5);
+  const baseCredits = charCount < 500 ? 2 : (charCount > 2000 ? 10 : 5);
   const estimatedCredits = voiceType === 'gateway' ? baseCredits * 2 : baseCredits;
 
   const formatDurationDisplay = (seconds: number): string => {
@@ -867,33 +824,9 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const getVoiceSelectorHelpText = () => {
-    if (langKey === 'Traditional Chinese') {
-      return '💡 手機版使用瀏覽器語音（Web Speech API）支援粵語。\n📌 桌面版 macOS 可獲得最佳語音品質。\n🎤 使用「克隆聲音」複製喜愛的語音。';
-    } else if (langKey === 'Simplified Chinese') {
-      return '💡 手机版使用浏览器语音（Web Speech API）支持粤语。\n📌 桌面版 macOS 可获得最佳语音品质。\n🎤 使用「克隆声音」复制喜爱的语音。';
-    } else {
-      return '💡 Mobile uses browser speech (Web Speech API) for Cantonese support.\n📌 Desktop macOS provides best voice quality.\n🎤 Use "Clone Voice" to copy your favorite voices.';
-    }
-  };
-
-  const getCantoneseWebWarning = () => {
-    if ((isWeb || isMobileDevice) && language === 'Cantonese') {
-      if (langKey === 'Traditional Chinese') {
-        return '📱 手機版將使用瀏覽器語音（Web Speech API）朗讀粵語。如需更高品質，請使用桌面版 macOS。';
-      } else if (langKey === 'Simplified Chinese') {
-        return '📱 手机版将使用浏览器语音（Web Speech API）朗读粤语。如需更高质量，请使用桌面版 macOS。';
-      } else {
-        return '📱 Mobile uses browser speech (Web Speech API) for Cantonese. For higher quality, use desktop macOS.';
-      }
-    }
-    return null;
-  };
-
   // ============================================
   // RENDER
   // ============================================
-
   return (
     <div style={{
       position: 'fixed',
@@ -925,10 +858,10 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         overflow: 'hidden'
       }}>
         {/* Header */}
-        <div style={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center', 
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           marginBottom: '10px',
           flexShrink: 0,
           paddingBottom: '10px',
@@ -940,9 +873,9 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
               Voice Provider
             </h3>
           </div>
-          <button 
-            onClick={onClose} 
-            style={{ 
+          <button
+            onClick={onClose}
+            style={{
               background: '#F3F4F6',
               border: 'none',
               cursor: 'pointer',
@@ -962,45 +895,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
             ✕
           </button>
         </div>
-
-        {/* Mobile/Web Speech API Info */}
-        {(isMobileDevice || isWeb) && (
-          <div style={{
-            backgroundColor: '#EFF6FF',
-            border: '1px solid #3B82F6',
-            borderRadius: '8px',
-            padding: '6px 10px',
-            marginBottom: '8px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            flexShrink: 0
-          }}>
-            <span style={{ fontSize: '14px', flexShrink: 0 }}>📱</span>
-            <div>
-              <div style={{ 
-                fontWeight: 'bold', 
-                fontSize: '10px', 
-                color: '#1E40AF'
-              }}>
-                {langKey === 'Traditional Chinese' ? '🔊 瀏覽器語音（Web Speech API）' :
-                 langKey === 'Simplified Chinese' ? '🔊 浏览器语音（Web Speech API）' :
-                 '🔊 Browser Speech (Web Speech API)'}
-              </div>
-              <div style={{ 
-                fontSize: '9px', 
-                color: '#3B82F6',
-                lineHeight: '1.3'
-              }}>
-                {langKey === 'Traditional Chinese' 
-                  ? '手機版自動使用瀏覽器語音朗讀，支援粵語（依系統語音而定）'
-                  : langKey === 'Simplified Chinese'
-                  ? '手机版自动使用浏览器语音朗读，支持粤语（依系统语音而定）'
-                  : 'Mobile automatically uses browser speech, supports Cantonese (depends on system voice)'}
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Scrollable Content Area */}
         <div style={{
@@ -1045,7 +939,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
               rows={3}
               style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #D1D5DB', fontSize: '11px', fontFamily: 'inherit', resize: 'vertical' }}
             />
-            
+
             {isAudioUploaded && uploadedAudioFile && (
               <div style={{
                 marginTop: '4px',
@@ -1084,20 +978,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
               <span>Characters: {charCount}</span>
               <span>Est. Cost: <strong>{estimatedCredits} Credits</strong></span>
             </div>
-            
-            {getCantoneseWebWarning() && (
-              <div style={{
-                marginTop: '4px',
-                padding: '4px 8px',
-                backgroundColor: '#EFF6FF',
-                border: '1px solid #3B82F6',
-                borderRadius: '4px',
-                fontSize: '10px',
-                color: '#1E40AF'
-              }}>
-                {getCantoneseWebWarning()}
-              </div>
-            )}
+
             {getLanguageWarning() && (
               <div style={{
                 marginTop: '4px',
@@ -1117,10 +998,12 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <div>
               <label style={{ fontSize: '10px', fontWeight: '500', color: '#374151', display: 'block', marginBottom: '2px' }}>Voice Language</label>
-              <select value={language} onChange={(e: any) => {
-                handleLanguageChange(e.target.value);
-              }} style={{ width: '100%', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB', fontSize: '10px' }}>
-                <option value="Cantonese">Cantonese {(isWeb || isMobileDevice) && '📱'}</option>
+              <select
+                value={language}
+                onChange={(e: any) => handleLanguageChange(e.target.value)}
+                style={{ width: '100%', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB', fontSize: '10px' }}
+              >
+                <option value="Cantonese">Cantonese</option>
                 <option value="Mandarin">Mandarin</option>
                 <option value="English">English</option>
               </select>
@@ -1128,7 +1011,11 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
 
             <div>
               <label style={{ fontSize: '10px', fontWeight: '500', color: '#374151', display: 'block', marginBottom: '2px' }}>Subtitle Translation</label>
-              <select value={targetLanguage} onChange={(e) => setTargetLanguage(e.target.value)} style={{ width: '100%', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB', fontSize: '10px' }}>
+              <select
+                value={targetLanguage}
+                onChange={(e) => setTargetLanguage(e.target.value)}
+                style={{ width: '100%', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB', fontSize: '10px' }}
+              >
                 <option value="None">None</option>
                 <option value="English">English</option>
                 <option value="Traditional Chinese">Traditional</option>
@@ -1141,9 +1028,9 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <div>
               <label style={{ fontSize: '10px', fontWeight: '500', color: '#374151', display: 'block', marginBottom: '2px' }}>Voice Engine</label>
-              <select 
-                value={voiceType} 
-                onChange={(e: any) => setVoiceType(e.target.value)} 
+              <select
+                value={voiceType}
+                onChange={(e: any) => setVoiceType(e.target.value)}
                 style={{ width: '100%', padding: '4px 6px', borderRadius: '4px', border: '1px solid #D1D5DB', fontSize: '10px' }}
               >
                 <option value="local">Local</option>
@@ -1156,7 +1043,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                 Select Voice {isLoadingVoices && <Loader2 size={10} className="animate-spin" />}
               </label>
               <div style={{ width: '100%' }}>
-                <VoiceSelector 
+                <VoiceSelector
                   currentVoice={selectedVoice}
                   onVoiceChange={handleVoiceChange}
                   mode="voice"
@@ -1204,12 +1091,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
               borderRadius: '6px',
               border: '1px solid #E5E7EB'
             }}>
-              <div style={{
-                fontSize: '9px',
-                fontWeight: '600',
-                color: '#6B7280',
-                marginBottom: '4px'
-              }}>
+              <div style={{ fontSize: '9px', fontWeight: '600', color: '#6B7280', marginBottom: '4px' }}>
                 🎤 Cloned Voices
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
@@ -1262,12 +1144,12 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
 
           {/* Speed Control */}
           <div style={{ marginBottom: '8px' }}>
-            <label style={{ 
-              fontSize: '10px', 
-              fontWeight: '500', 
-              color: '#374151', 
-              display: 'flex', 
-              alignItems: 'center', 
+            <label style={{
+              fontSize: '10px',
+              fontWeight: '500',
+              color: '#374151',
+              display: 'flex',
+              alignItems: 'center',
               gap: '4px',
               marginBottom: '2px'
             }}>
@@ -1283,7 +1165,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                 step="0.05"
                 value={speed}
                 onChange={(e) => setSpeed(parseFloat(e.target.value))}
-                style={{ 
+                style={{
                   flex: 1,
                   height: '3px',
                   borderRadius: '2px',
@@ -1298,23 +1180,23 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
 
           {/* Scene Pause */}
           <div style={{ marginBottom: '8px' }}>
-            <label style={{ 
-              fontSize: '10px', 
-              fontWeight: '500', 
-              color: '#374151', 
-              display: 'flex', 
-              alignItems: 'center', 
+            <label style={{
+              fontSize: '10px',
+              fontWeight: '500',
+              color: '#374151',
+              display: 'flex',
+              alignItems: 'center',
               gap: '4px',
               marginBottom: '2px'
             }}>
               <span style={{ fontSize: '12px' }}>🎬</span> Scene Pauses
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <label style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '4px', 
-                fontSize: '9px', 
+              <label style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '9px',
                 cursor: 'pointer',
                 color: enableScenePause ? '#2563EB' : '#6B7280'
               }}>
@@ -1339,7 +1221,7 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                     step="0.5"
                     value={scenePause}
                     onChange={(e) => setScenePause(parseFloat(e.target.value))}
-                    style={{ 
+                    style={{
                       flex: 1,
                       height: '3px',
                       borderRadius: '2px',
@@ -1361,23 +1243,23 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
             <button
               onClick={handleAudioPreview}
               disabled={isPreviewing || (!script.trim() && !uploadedAudioFile)}
-              style={{ 
-                display: 'flex', alignItems: 'center', gap: '3px', padding: '4px 10px', 
-                borderRadius: '12px', border: '1px solid #10B981', background: '#ECFDF5', 
+              style={{
+                display: 'flex', alignItems: 'center', gap: '3px', padding: '4px 10px',
+                borderRadius: '12px', border: '1px solid #10B981', background: '#ECFDF5',
                 color: '#047857', cursor: 'pointer', fontSize: '10px', fontWeight: '600'
               }}
             >
               {isPreviewing ? <Loader2 size={10} className="animate-spin" /> : (isPlayingAudio ? <Pause size={10} /> : <Play size={10} />)}
-              {(isWeb || isMobileDevice) && language === 'Cantonese' ? '🔊 Listen' : uploadedAudioFile ? 'Play' : `5s ${language}`}
+              {uploadedAudioFile ? 'Play' : `Preview ${language}`}
             </button>
-            <audio 
-              ref={audioRef} 
+            <audio
+              ref={audioRef}
               onEnded={() => setIsPlayingAudio(false)}
               onError={(e) => {
                 console.error('Audio error:', e);
                 setPreviewError('Audio playback error');
               }}
-              style={{ display: 'none' }} 
+              style={{ display: 'none' }}
             />
             {previewError && (
               <span style={{ fontSize: '9px', color: '#EF4444' }}>{previewError}</span>
@@ -1416,90 +1298,53 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
           {generatedMp3Base64 && (
             <div style={{ marginTop: '8px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '4px' }}>
-                <button 
-                  onClick={downloadScript} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    gap: '3px', 
-                    padding: '4px', 
-                    borderRadius: '4px', 
-                    border: '1px solid #D1D5DB', 
-                    background: '#FFFFFF', 
-                    fontSize: '9px', 
-                    cursor: 'pointer' 
+                <button
+                  onClick={downloadScript}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                    padding: '4px', borderRadius: '4px', border: '1px solid #D1D5DB',
+                    background: '#FFFFFF', fontSize: '9px', cursor: 'pointer'
                   }}
                 >
                   <FileText size={10} /> Script
                 </button>
-                
-                <button 
-                  onClick={downloadAudio} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    gap: '3px', 
-                    padding: '4px', 
-                    borderRadius: '4px', 
-                    border: 'none', 
-                    background: '#10B981', 
-                    color: 'white', 
-                    fontSize: '9px', 
-                    cursor: 'pointer' 
+
+                <button
+                  onClick={downloadAudio}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                    padding: '4px', borderRadius: '4px', border: 'none',
+                    background: '#10B981', color: 'white', fontSize: '9px', cursor: 'pointer'
                   }}
                 >
                   <Music size={10} /> {downloadFormat.toUpperCase()}
                 </button>
-                
-                <button 
-                  onClick={downloadSubtitles} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    gap: '3px', 
-                    padding: '4px', 
-                    borderRadius: '4px', 
-                    border: 'none', 
-                    background: '#3B82F6', 
-                    color: 'white', 
-                    fontSize: '9px', 
-                    cursor: 'pointer' 
+
+                <button
+                  onClick={downloadSubtitles}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                    padding: '4px', borderRadius: '4px', border: 'none',
+                    background: '#3B82F6', color: 'white', fontSize: '9px', cursor: 'pointer'
                   }}
                 >
                   <Video size={10} /> Subtitles
                 </button>
 
-                <button 
+                <button
                   onClick={() => setSurvey(prev => ({ ...prev, isOpen: true }))}
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    gap: '3px', 
-                    padding: '4px', 
-                    borderRadius: '4px', 
-                    border: 'none', 
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                    padding: '4px', borderRadius: '4px', border: 'none',
                     background: 'linear-gradient(135deg, #9333EA 0%, #7C3AED 100%)',
-                    color: 'white', 
-                    fontSize: '9px', 
-                    cursor: 'pointer',
-                    fontWeight: '500',
+                    color: 'white', fontSize: '9px', cursor: 'pointer', fontWeight: '500',
                     position: 'relative'
                   }}
                 >
-                  <span style={{ 
-                    position: 'absolute',
-                    top: '-1px',
-                    right: '-1px',
-                    background: '#EF4444',
-                    color: 'white',
-                    fontSize: '5px',
-                    fontWeight: 'bold',
-                    padding: '1px 3px',
-                    borderRadius: '6px'
+                  <span style={{
+                    position: 'absolute', top: '-1px', right: '-1px',
+                    background: '#EF4444', color: 'white', fontSize: '5px',
+                    fontWeight: 'bold', padding: '1px 3px', borderRadius: '6px'
                   }}>
                     NEW
                   </span>
@@ -1522,50 +1367,35 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
 
       {/* Digital Twin Survey Modal */}
       {survey.isOpen && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.6)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '20px',
-          animation: 'fadeIn 0.3s ease'
-        }} onClick={() => {
-          if (!survey.submitted) {
-            setSurvey(prev => ({ ...prev, isOpen: false }));
-          }
-        }}>
-          <div style={{
-            backgroundColor: '#FFFFFF',
-            borderRadius: '24px',
-            maxWidth: '500px',
-            width: '100%',
-            maxHeight: '90vh',
-            overflowY: 'auto',
-            padding: '32px',
-            boxShadow: '0 40px 80px -20px rgba(0,0,0,0.4)',
-            position: 'relative',
-            animation: 'slideUp 0.3s ease'
-          }} onClick={(e) => e.stopPropagation()}>
-            
+        <div
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: '20px', animation: 'fadeIn 0.3s ease'
+          }}
+          onClick={() => {
+            if (!survey.submitted) {
+              setSurvey(prev => ({ ...prev, isOpen: false }));
+            }
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: '#FFFFFF', borderRadius: '24px', maxWidth: '500px',
+              width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '32px',
+              boxShadow: '0 40px 80px -20px rgba(0,0,0,0.4)', position: 'relative',
+              animation: 'slideUp 0.3s ease'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
             {survey.submitted ? (
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <div style={{ 
-                  fontSize: '60px', 
-                  marginBottom: '16px',
+                <div style={{
+                  fontSize: '60px', marginBottom: '16px',
                   background: 'linear-gradient(135deg, #9333EA, #7C3AED)',
-                  borderRadius: '50%',
-                  width: '80px',
-                  height: '80px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  borderRadius: '50%', width: '80px', height: '80px',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
                   margin: '0 auto 20px auto'
                 }}>
                   ✅
@@ -1583,13 +1413,8 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                   }}
                   style={{
                     background: 'linear-gradient(135deg, #9333EA 0%, #7C3AED 100%)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '12px',
-                    padding: '12px 32px',
-                    fontSize: '14px',
-                    fontWeight: '600',
-                    cursor: 'pointer'
+                    color: 'white', border: 'none', borderRadius: '12px',
+                    padding: '12px 32px', fontSize: '14px', fontWeight: '600', cursor: 'pointer'
                   }}
                 >
                   Close
@@ -1606,11 +1431,8 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                       </h3>
                       <span style={{
                         background: 'linear-gradient(135deg, #9333EA, #7C3AED)',
-                        color: 'white',
-                        fontSize: '9px',
-                        fontWeight: '700',
-                        padding: '2px 10px',
-                        borderRadius: '100px'
+                        color: 'white', fontSize: '9px', fontWeight: '700',
+                        padding: '2px 10px', borderRadius: '100px'
                       }}>
                         COMING SOON
                       </span>
@@ -1626,30 +1448,21 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                       }
                     }}
                     style={{
-                      background: '#F1F5F9',
-                      border: 'none',
-                      borderRadius: '50%',
-                      width: '32px',
-                      height: '32px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer'
+                      background: '#F1F5F9', border: 'none', borderRadius: '50%',
+                      width: '32px', height: '32px', display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
                     }}
                   >
                     <X size={16} color="#64748B" />
                   </button>
                 </div>
 
-                <div style={{ 
-                  background: '#F5F3FF', 
-                  borderRadius: '12px', 
-                  padding: '12px 16px',
-                  marginBottom: '20px',
-                  border: '1px solid #E9D5FF'
+                <div style={{
+                  background: '#F5F3FF', borderRadius: '12px', padding: '12px 16px',
+                  marginBottom: '20px', border: '1px solid #E9D5FF'
                 }}>
                   <p style={{ fontSize: '12px', color: '#6B21A8', margin: 0, lineHeight: '1.5' }}>
-                    💡 <strong>Imagine:</strong> Upload a photo, and watch it come alive to speak your script. 
+                    💡 <strong>Imagine:</strong> Upload a photo, and watch it come alive to speak your script.
                     Perfect for YouTube intros, tutorials, and marketing videos!
                   </p>
                 </div>
@@ -1663,17 +1476,27 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                       <label
                         key={option.id}
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '10px',
+                          display: 'flex', alignItems: 'center', gap: '10px',
                           padding: '10px 14px',
                           backgroundColor: survey.selectedOptions.includes(option.id) ? '#F5F3FF' : '#F8FAFC',
-                          borderRadius: '10px',
-                          cursor: 'pointer',
+                          borderRadius: '10px', cursor: 'pointer',
                           border: survey.selectedOptions.includes(option.id) ? '2px solid #9333EA' : '1px solid #E2E8F0',
                           transition: 'all 0.2s ease'
                         }}
                       >
+                        <input
+                          type="checkbox"
+                          checked={survey.selectedOptions.includes(option.id)}
+                          onChange={() =>
+                            setSurvey(prev => ({
+                              ...prev,
+                              selectedOptions: prev.selectedOptions.includes(option.id)
+                                ? prev.selectedOptions.filter(id => id !== option.id)
+                                : [...prev.selectedOptions, option.id]
+                            }))
+                          }
+                          style={{ display: 'none' }}
+                        />
                         <span style={{ fontSize: '16px', color: survey.selectedOptions.includes(option.id) ? '#9333EA' : '#94A3B8' }}>
                           {survey.selectedOptions.includes(option.id) ? '☑️' : '☐'}
                         </span>
@@ -1693,15 +1516,9 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                     placeholder="Share your ideas, feature requests, or anything else..."
                     rows={3}
                     style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: '10px',
-                      fontSize: '13px',
-                      fontFamily: 'inherit',
-                      resize: 'vertical',
-                      backgroundColor: '#F8FAFC',
-                      transition: 'border 0.2s ease'
+                      width: '100%', padding: '10px 14px', border: '1px solid #E2E8F0',
+                      borderRadius: '10px', fontSize: '13px', fontFamily: 'inherit',
+                      resize: 'vertical', backgroundColor: '#F8FAFC', transition: 'border 0.2s ease'
                     }}
                     onFocus={(e) => e.target.style.border = '2px solid #9333EA'}
                     onBlur={(e) => e.target.style.border = '1px solid #E2E8F0'}
@@ -1712,20 +1529,12 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                   onClick={handleSurveySubmit}
                   disabled={survey.isSubmitting}
                   style={{
-                    width: '100%',
-                    padding: '12px',
+                    width: '100%', padding: '12px',
                     background: survey.isSubmitting ? '#9CA3AF' : 'linear-gradient(135deg, #9333EA 0%, #7C3AED 100%)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '12px',
-                    fontSize: '14px',
-                    fontWeight: '600',
+                    color: 'white', border: 'none', borderRadius: '12px',
+                    fontSize: '14px', fontWeight: '600',
                     cursor: survey.isSubmitting ? 'not-allowed' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    transition: 'all 0.2s ease'
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
                   }}
                 >
                   {survey.isSubmitting ? (
@@ -1739,15 +1548,10 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
                   )}
                 </button>
 
-                <p style={{ 
-                  fontSize: '10px', 
-                  color: '#94A3B8', 
-                  textAlign: 'center', 
-                  margin: '12px 0 0 0',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px'
+                <p style={{
+                  fontSize: '10px', color: '#94A3B8', textAlign: 'center',
+                  margin: '12px 0 0 0', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', gap: '4px'
                 }}>
                   <Mail size={12} /> Your feedback will be sent to vibeailink@gmail.com
                 </p>
@@ -1757,26 +1561,14 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         </div>
       )}
 
-      {/* Styles for animations */}
       <style>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
         @keyframes slideUp {
-          from { 
-            opacity: 0;
-            transform: translateY(20px);
-          }
-          to { 
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        @keyframes pulse {
-          0% { opacity: 1; }
-          50% { opacity: 0.7; }
-          100% { opacity: 1; }
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
         }
         @keyframes spin {
           from { transform: rotate(0deg); }
@@ -1785,7 +1577,6 @@ export const VoiceProviderModal: React.FC<VoiceProviderModalProps> = ({
         .animate-spin {
           animation: spin 1s linear infinite;
         }
-        
         input[type="range"] {
           -webkit-appearance: none;
           appearance: none;
