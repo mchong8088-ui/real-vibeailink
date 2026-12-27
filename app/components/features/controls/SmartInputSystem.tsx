@@ -15,8 +15,7 @@ const CANTONESE_VOICES = ['aasing (enhanced)', 'aasing', 'sinji', 'danny'];
 const MANDARIN_VOICES = ['tingting', 'ting-ting', 'han (enhanced)', 'lili (enhanced)', 'tiantian (enhanced)'];
 const TAIWANESE_VOICES = ['meijia', 'mei-jia', 'meijia (premium)'];
 
-const normalizeVoiceName = (value: string) =>
-  value.toLowerCase().replace(/[\s()-]/g, '');
+const normalizeVoiceName = (value: string) => value.toLowerCase().replace(/[\s()-]/g, '');
 
 const resolveVoiceCategory = (
   voiceValue: string,
@@ -29,7 +28,7 @@ const resolveVoiceCategory = (
     lower === 'cantonese' ||
     lower === 'zh-hk' ||
     lower === 'yue' ||
-    CANTONESE_VOICES.some(v => normalized.includes(normalizeVoiceName(v)))
+    CANTONESE_VOICES.some((v) => normalized.includes(normalizeVoiceName(v)))
   ) {
     return 'Cantonese';
   }
@@ -37,7 +36,7 @@ const resolveVoiceCategory = (
   if (
     lower === 'taiwanese' ||
     lower === 'zh-tw' ||
-    TAIWANESE_VOICES.some(v => normalized.includes(normalizeVoiceName(v)))
+    TAIWANESE_VOICES.some((v) => normalized.includes(normalizeVoiceName(v)))
   ) {
     return 'Taiwanese';
   }
@@ -45,7 +44,7 @@ const resolveVoiceCategory = (
   if (
     lower === 'mandarin' ||
     lower === 'zh-cn' ||
-    MANDARIN_VOICES.some(v => normalized.includes(normalizeVoiceName(v)))
+    MANDARIN_VOICES.some((v) => normalized.includes(normalizeVoiceName(v)))
   ) {
     return 'Mandarin';
   }
@@ -68,7 +67,6 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
   langKey,
   onAnalyze,
   onPlusClick,
-  systemInfo,
   analysisText,
   voiceLanguage = 'English',
   placeholder,
@@ -82,21 +80,19 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
   const [useAIEnhancement, setUseAIEnhancement] = useState(false);
   const [recognition, setRecognition] = useState<any>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const [voicesReady, setVoicesReady] = useState(false);
+  const speakSeqRef = useRef(0);
 
   const isCantoneseUi = langKey === 'Cantonese' || langKey === 'Traditional Chinese';
   const isSimplifiedUi = langKey === '简体中文' || langKey === 'Simplified Chinese';
 
-  // Helper: Wait for system/browser voices to load
-  const waitForVoices = (): Promise<SpeechSynthesisVoice[]> => {
-    return new Promise((resolve) => {
+  const waitForVoices = (): Promise<SpeechSynthesisVoice[]> =>
+    new Promise((resolve) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         resolve([]);
         return;
       }
       const voices = window.speechSynthesis.getVoices();
       if (voices.length > 0) {
-        setVoicesReady(true);
         resolve(voices);
         return;
       }
@@ -105,7 +101,6 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
       const finish = (loaded: SpeechSynthesisVoice[]) => {
         if (settled) return;
         settled = true;
-        if (loaded.length > 0) setVoicesReady(true);
         resolve(loaded);
       };
 
@@ -115,151 +110,90 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
         finish(window.speechSynthesis.getVoices());
       };
 
-      setTimeout(() => {
-        finish(window.speechSynthesis.getVoices());
-      }, 1000);
+      setTimeout(() => finish(window.speechSynthesis.getVoices()), 1000);
     });
-  };
 
-  // Get intro message based on resolved voice category
   const getIntroMessage = (category: 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English'): string => {
     if (category === 'Cantonese') {
-      return "你好，我哋係米高和杜麗莎，你嘅財務和市場分析員，好高興為你報告。";
+      return '你好，我哋係米高和杜麗莎，你嘅財務和市場分析員，好高興為你報告。';
     }
     if (category === 'Mandarin') {
-      return "你好，我们是米高和杜丽莎，你的财务和市场分析师，很高兴为你报告。";
+      return '你好，我们是米高和杜丽莎，你的财务和市场分析师，很高兴为你报告。';
     }
     if (category === 'Taiwanese') {
-      return "你好，我們是米高和杜麗莎，你的財務和市場分析員，很高興為你報告。";
+      return '你好，我們是米高和杜麗莎，你的財務和市場分析員，很高興為你報告。';
     }
-    return "Hello, this is Michael and Teresa, your Finance and Market Analysts, here to give you the report.";
+    return 'Hello, this is Michael and Teresa, your Finance and Market Analysts, here to give you the report.';
   };
 
-  // Listen for source selections from SourceMenu
   useEffect(() => {
     const handleSourceSelect = (event: CustomEvent) => {
       const { sourceType, sourceData } = event.detail;
-      console.log(`📎 Source selected: ${sourceType}`, sourceData);
-
-      setAttachments(prev => [...prev, {
-        type: sourceType,
-        data: sourceData,
-        timestamp: Date.now()
-      }]);
+      setAttachments((prev) => [...prev, { type: sourceType, data: sourceData, timestamp: Date.now() }]);
 
       if (sourceType === 'url') {
-        const msg = isCantoneseUi ? `已添加連結: ${sourceData.substring(0, 50)}...` :
-                    isSimplifiedUi ? `已添加链接: ${sourceData.substring(0, 50)}...` :
-                    `Added link: ${sourceData.substring(0, 50)}...`;
+        const msg = isCantoneseUi
+          ? `已添加連結: ${String(sourceData).substring(0, 50)}...`
+          : isSimplifiedUi
+          ? `已添加链接: ${String(sourceData).substring(0, 50)}...`
+          : `Added link: ${String(sourceData).substring(0, 50)}...`;
         alert(msg);
       } else if (sourceType === 'file' || sourceType === 'photo') {
-        const msg = isCantoneseUi ? `已添加文件: ${sourceData.name}` :
-                    isSimplifiedUi ? `已添加文件: ${sourceData.name}` :
-                    `Added file: ${sourceData.name}`;
+        const msg = isCantoneseUi
+          ? `已添加文件: ${sourceData.name}`
+          : isSimplifiedUi
+          ? `已添加文件: ${sourceData.name}`
+          : `Added file: ${sourceData.name}`;
         alert(msg);
       }
     };
 
     window.addEventListener('source-select', handleSourceSelect as EventListener);
-    return () => {
-      window.removeEventListener('source-select', handleSourceSelect as EventListener);
-    };
+    return () => window.removeEventListener('source-select', handleSourceSelect as EventListener);
   }, [isCantoneseUi, isSimplifiedUi]);
 
-  // Prepare text for TTS (cleans up markdown, emojis, formats numbers)
-  const prepareTextForTTS = (text: string, category: 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English'): string => {
+  const prepareTextForTTS = (
+    text: string,
+    category: 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English'
+  ): string => {
     let result = text;
-
-    // Remove emojis
     result = result.replace(/[\u{1F600}-\u{1F6FF}]/gu, '');
     result = result.replace(/[\u{1F300}-\u{1F5FF}]/gu, '');
-    result = result.replace(/[⭐]/g, '');
-    result = result.replace(/📈/g, '');
-    result = result.replace(/📉/g, '');
-    result = result.replace(/📊/g, '');
-    result = result.replace(/⚠️/g, '');
-    result = result.replace(/✅/g, '');
-    result = result.replace(/📋/g, '');
-    result = result.replace(/🔗/g, '');
-    result = result.replace(/📤/g, '');
-    result = result.replace(/▶/g, '');
-    result = result.replace(/▼/g, '');
-
-    // Remove markdown
-    result = result.replace(/\*\*/g, '');
-    result = result.replace(/###/g, '');
-    result = result.replace(/##/g, '');
-    result = result.replace(/\*/g, '');
-    result = result.replace(/•/g, '');
-
-    // Replace line breaks with spaces
+    result = result.replace(/[⭐📈📉📊⚠️✅📋🔗📤▶▼]/g, '');
+    result = result.replace(/\*\*|###|##|\*|•/g, '');
     result = result.replace(/\n/g, ' ');
-
-    // Replace colons with natural pauses
-    result = result.replace(/:/g, ' ');
-    result = result.replace(/：/g, ' ');
-
-    // Handle dashes
-    result = result.replace(/(\d+\.?\d*)\s+-\s+([\u4e00-\u9fa5])/g, '$1 $2');
+    result = result.replace(/[:：]/g, ' ');
     result = result.replace(/(\d+\.?\d*)\s*-\s*(\d+\.?\d*)/g, '$1至$2');
     result = result.replace(/\s*-\s*/g, ' ');
 
     if (category === 'Cantonese' || category === 'Taiwanese') {
-      result = result.replace(/信心評分: (\d+)% 五顆星 \(非常高\)/g, '信心評分 $1 個巴仙，非常高，五星級');
-      result = result.replace(/信心評分: (\d+)% 四顆星 \(高\)/g, '信心評分 $1 個巴仙，高，四星級');
-      result = result.replace(/信心評分: (\d+)% 三顆星 \(中等\)/g, '信心評分 $1 個巴仙，中等，三星級');
-      result = result.replace(/信心評分: (\d+)% 兩顆星 \(低\)/g, '信心評分 $1 個巴仙，低，兩星級');
-      result = result.replace(/信心評分: (\d+)% 一顆星 \(極低\)/g, '信心評分 $1 個巴仙，極低，一星級');
-      result = result.replace(/HK\$/g, '港幣');
-      result = result.replace(/NT\$/g, '新台幣');
-      result = result.replace(/\$/g, '美元');
-      result = result.replace(/(\d+)%/g, '$1 個巴仙');
-      result = result.replace(/-(\d+\.\d+)%/g, '負 $1 個巴仙');
+      result = result.replace(/HK\$/g, '港幣').replace(/NT\$/g, '新台幣').replace(/\$/g, '美元');
+      result = result.replace(/-(\d+\.\d+)%/g, '負 $1 個巴仙').replace(/(\d+)%/g, '$1 個巴仙');
     } else if (category === 'Mandarin') {
-      result = result.replace(/信心评分: (\d+)% 五颗星 \(非常高\)/g, '信心评分 $1 百分之，非常高，五星级');
-      result = result.replace(/信心评分: (\d+)% 四颗星 \(高\)/g, '信心评分 $1 百分之，高，四星级');
-      result = result.replace(/信心评分: (\d+)% 三颗星 \(中等\)/g, '信心评分 $1 百分之，中等，三星级');
-      result = result.replace(/信心评分: (\d+)% 两颗星 \(低\)/g, '信心评分 $1 百分之，低，两星级');
-      result = result.replace(/信心评分: (\d+)% 一颗星 \(极低\)/g, '信心评分 $1 百分之，极低，一星级');
-      result = result.replace(/HK\$/g, '港币');
-      result = result.replace(/NT\$/g, '新台币');
-      result = result.replace(/\$/g, '美元');
-      result = result.replace(/(\d+)%/g, '$1 百分之');
-      result = result.replace(/-(\d+\.\d+)%/g, '负 $1 百分之');
+      result = result.replace(/HK\$/g, '港币').replace(/NT\$/g, '新台币').replace(/\$/g, '美元');
+      result = result.replace(/-(\d+\.\d+)%/g, '负 $1 百分之').replace(/(\d+)%/g, '$1 百分之');
     } else {
-      result = result.replace(/Confidence Score: (\d+)% ⭐⭐⭐⭐⭐ \(Very High\)/g, 'Confidence score $1 percent, very high, five stars');
-      result = result.replace(/Confidence Score: (\d+)% ⭐⭐⭐⭐ \(High\)/g, 'Confidence score $1 percent, high, four stars');
-      result = result.replace(/Confidence Score: (\d+)% ⭐⭐⭐ \(Medium\)/g, 'Confidence score $1 percent, medium, three stars');
-      result = result.replace(/Confidence Score: (\d+)% ⭐⭐ \(Low\)/g, 'Confidence score $1 percent, low, two stars');
-      result = result.replace(/Confidence Score: (\d+)% ⭐ \(Very Low\)/g, 'Confidence score $1 percent, very low, one star');
-      result = result.replace(/HK\$/g, 'Hong Kong dollars');
-      result = result.replace(/NT\$/g, 'New Taiwan dollars');
-      result = result.replace(/\$/g, 'US dollars');
-      result = result.replace(/(\d+)%/g, '$1 percent');
-      result = result.replace(/-(\d+\.\d+)%/g, 'minus $1 percent');
+      result = result.replace(/HK\$/g, 'Hong Kong dollars').replace(/NT\$/g, 'New Taiwan dollars').replace(/\$/g, 'US dollars');
+      result = result.replace(/-(\d+\.\d+)%/g, 'minus $1 percent').replace(/(\d+)%/g, '$1 percent');
     }
 
-    result = result.replace(/\s+/g, ' ').trim();
-    return result;
+    return result.replace(/\s+/g, ' ').trim();
   };
 
-  // Initialize voices on component mount
   useEffect(() => {
     waitForVoices();
   }, []);
 
-  // Auto-speak when analysis data arrives (with intro + report)
   useEffect(() => {
-    let cancelled = false;
+    const seq = ++speakSeqRef.current;
 
     const speakAnalysis = async () => {
       if (!analysisText || !isSpeaking || isPaused) return;
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
       window.speechSynthesis.cancel();
-
       const voices = await waitForVoices();
-      if (cancelled) return;
+      if (seq !== speakSeqRef.current) return;
 
       const rawVoicePref =
         voiceLanguage ||
@@ -275,50 +209,45 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
       const utterance = new SpeechSynthesisUtterance(fullText);
 
-      // 1. Exact/partial match against the user's chosen voice name (e.g., "Aasing (Enhanced)", "Sinji")
       let selectedVoice: SpeechSynthesisVoice | undefined = voices.find(
-        v => normalizeVoiceName(v.name) === normalizedPref || normalizeVoiceName(v.name).includes(normalizedPref)
+        (v) => normalizeVoiceName(v.name) === normalizedPref || normalizeVoiceName(v.name).includes(normalizedPref)
       );
 
-      // 2. Category fallback if exact voice name isn't present in this browser
+      const categoryLang =
+        category === 'Cantonese'
+          ? 'zh-HK'
+          : category === 'Taiwanese'
+          ? 'zh-TW'
+          : category === 'Mandarin'
+          ? 'zh-CN'
+          : 'en-US';
+
       if (!selectedVoice) {
         if (category === 'Cantonese') {
-          utterance.lang = 'zh-HK';
           selectedVoice =
-            voices.find(v => /aasing|sinji|danny/i.test(v.name)) ||
-            voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
-            voices.find(v => v.lang.toLowerCase().includes('hk'));
+            voices.find((v) => /aasing|sinji|danny/i.test(v.name)) ||
+            voices.find((v) => /zh-hk|yue/i.test(v.lang)) ||
+            voices.find((v) => v.lang.toLowerCase().includes('hk'));
         } else if (category === 'Taiwanese') {
-          utterance.lang = 'zh-TW';
           selectedVoice =
-            voices.find(v => /meijia|mei-jia/i.test(v.name)) ||
-            voices.find(v => /zh-tw/i.test(v.lang)) ||
-            voices.find(v => /zh-hk|yue/i.test(v.lang));
+            voices.find((v) => /meijia|mei-jia/i.test(v.name)) ||
+            voices.find((v) => /zh-tw/i.test(v.lang)) ||
+            voices.find((v) => /zh-hk|yue/i.test(v.lang));
         } else if (category === 'Mandarin') {
-          utterance.lang = 'zh-CN';
           selectedVoice =
-            voices.find(v => /tingting|ting-ting|han|lili|tiantian/i.test(v.name)) ||
-            voices.find(v => /zh-cn/i.test(v.lang)) ||
-            voices.find(v => v.lang.toLowerCase().startsWith('zh'));
+            voices.find((v) => /tingting|ting-ting|han|lili|tiantian/i.test(v.name)) ||
+            voices.find((v) => /zh-cn/i.test(v.lang)) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith('zh'));
         } else {
-          utterance.lang = 'en-US';
           selectedVoice =
-            voices.find(v => /samantha|alex|daniel/i.test(v.name)) ||
-            voices.find(v => v.lang.toLowerCase().startsWith('en'));
+            voices.find((v) => /samantha|alex|daniel/i.test(v.name)) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith('en'));
         }
-      } else {
-        utterance.lang =
-          category === 'Cantonese' ? 'zh-HK' :
-          category === 'Taiwanese' ? 'zh-TW' :
-          category === 'Mandarin' ? 'zh-CN' : 'en-US';
       }
 
+      utterance.lang = categoryLang;
       if (selectedVoice) {
         utterance.voice = selectedVoice;
-        utterance.lang = selectedVoice.lang || utterance.lang;
-        console.log(`🎤 Using voice: ${selectedVoice.name} (${selectedVoice.lang})`);
-      } else {
-        console.log(`⚠️ No voice found for ${rawVoicePref} (${category}), using lang=${utterance.lang}`);
       }
 
       utterance.rate = 0.85;
@@ -328,7 +257,6 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
       utterance.onend = () => {
         utteranceRef.current = null;
       };
-
       utterance.onerror = (e) => {
         if (e.error !== 'interrupted' && e.error !== 'canceled') {
           console.error('Speech error details:', { error: e.error, message: e });
@@ -337,18 +265,13 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
       };
 
       utteranceRef.current = utterance;
-      window.speechSynthesis.cancel();
-      setTimeout(() => {
-        if (!cancelled) {
-          window.speechSynthesis.speak(utterance);
-        }
-      }, 50);
+      window.speechSynthesis.speak(utterance);
     };
 
     speakAnalysis();
 
     return () => {
-      cancelled = true;
+      speakSeqRef.current += 1;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -368,6 +291,7 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
   const handleSpeakerToggle = () => {
     if (isSpeaking && !isPaused) {
+      speakSeqRef.current += 1;
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
       setIsPaused(false);
@@ -379,11 +303,20 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
   const handlePauseToggle = () => {
     if (!analysisText) return;
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
     if (!isPaused) {
-      window.speechSynthesis.cancel();
+      if (synth && typeof synth.pause === 'function') {
+        synth.pause();
+      } else {
+        speakSeqRef.current += 1;
+        synth?.cancel();
+      }
       setIsPaused(true);
       setIsSpeaking(false);
     } else {
+      if (synth && typeof synth.resume === 'function' && (synth.paused || synth.speaking)) {
+        synth.resume();
+      }
       setIsPaused(false);
       setIsSpeaking(true);
     }
@@ -391,18 +324,17 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
   const handleSubmit = async () => {
     if (!inputValue.trim() || isLoading) return;
-
     setIsLoading(true);
 
     try {
       let userContent = null;
       if (attachments.length > 0) {
-        const urlAttachment = attachments.find(a => a.type === 'url');
+        const urlAttachment = attachments.find((a) => a.type === 'url');
         if (urlAttachment) {
           userContent = urlAttachment.data;
         } else {
-          const fileAttachment = attachments.find(a => a.type === 'file' || a.type === 'photo');
-          if (fileAttachment && fileAttachment.data.content) {
+          const fileAttachment = attachments.find((a) => a.type === 'file' || a.type === 'photo');
+          if (fileAttachment?.data?.content) {
             userContent = `[File uploaded: ${fileAttachment.data.name}]`;
           }
         }
@@ -441,7 +373,6 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
           setInputValue(event.results[0][0].transcript);
           setIsListening(false);
         };
-
         recognitionInstance.onerror = () => setIsListening(false);
         recognitionInstance.onend = () => setIsListening(false);
         setRecognition(recognitionInstance);
@@ -450,52 +381,50 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
   }, [isCantoneseUi, isSimplifiedUi]);
 
   const renderButton = (
-    isActive: boolean,
+    isCrossed: boolean,
     onClick: () => void,
     icon: React.ReactElement,
     activeColor: string,
     inactiveColor: string
-  ) => {
-    return (
-      <button
-        onClick={onClick}
-        style={{
-          flex: 1,
-          padding: '10px',
-          borderRadius: '10px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: isActive ? activeColor : inactiveColor,
-          color: 'white',
-          border: 'none',
-          cursor: 'pointer',
-          position: 'relative',
-        }}
-      >
-        {icon}
-        {!isActive && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              width: '2px',
-              height: '24px',
-              backgroundColor: 'white',
-              transform: 'translate(-50%, -50%) rotate(45deg)',
-            }}
-          />
-        )}
-      </button>
-    );
-  };
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        flex: 1,
+        padding: '10px',
+        borderRadius: '10px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: isCrossed ? inactiveColor : activeColor,
+        color: 'white',
+        border: 'none',
+        cursor: 'pointer',
+        position: 'relative',
+      }}
+    >
+      {icon}
+      {isCrossed && (
+        <div
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: '2px',
+            height: '24px',
+            backgroundColor: 'white',
+            transform: 'translate(-50%, -50%) rotate(45deg)',
+          }}
+        />
+      )}
+    </button>
+  );
 
   const attachmentCount = attachments.length;
 
   return (
     <div style={{ width: '100%' }}>
-      {/* AI Enhancement Toggle */}
       <div
         style={{
           marginBottom: '8px',
@@ -509,15 +438,7 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
           gap: '8px',
         }}
       >
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            cursor: 'pointer',
-            flex: 1,
-          }}
-        >
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', flex: 1 }}>
           <input
             type="checkbox"
             checked={useAIEnhancement}
@@ -532,21 +453,12 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
           </span>
         </label>
         {useAIEnhancement && (
-          <div
-            style={{
-              fontSize: '9px',
-              color: '#D97706',
-              backgroundColor: '#FEF3C7',
-              padding: '2px 6px',
-              borderRadius: '4px',
-            }}
-          >
+          <div style={{ fontSize: '9px', color: '#D97706', backgroundColor: '#FEF3C7', padding: '2px 6px', borderRadius: '4px' }}>
             {isCantoneseUi ? '啟用中' : isSimplifiedUi ? '启用中' : 'Active'}
           </div>
         )}
       </div>
 
-      {/* Attachments indicator */}
       {attachmentCount > 0 && (
         <div
           style={{
@@ -564,13 +476,10 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
           <span>📎</span>
           <span>
             {attachmentCount}{' '}
-            {isCantoneseUi
-              ? '個附件待分析'
-              : isSimplifiedUi
-              ? '个附件待分析'
-              : 'attachment(s) ready for analysis'}
+            {isCantoneseUi ? '個附件待分析' : isSimplifiedUi ? '个附件待分析' : 'attachment(s) ready for analysis'}
           </span>
           <button
+            type="button"
             onClick={() => setAttachments([])}
             style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: '#EF4444', fontSize: '12px' }}
           >
@@ -581,6 +490,7 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
         <button
+          type="button"
           onClick={onPlusClick}
           style={{
             width: '44px',
@@ -623,17 +533,14 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
           }}
         />
         <button
+          type="button"
           onClick={handleSubmit}
           disabled={!inputValue.trim() || isLoading}
           style={{
             padding: '10px 20px',
             borderRadius: '24px',
             backgroundColor:
-              inputValue.trim() && !isLoading
-                ? useAIEnhancement
-                  ? '#F59E0B'
-                  : '#22C55E'
-                : '#D1D5DB',
+              inputValue.trim() && !isLoading ? (useAIEnhancement ? '#F59E0B' : '#22C55E') : '#D1D5DB',
             color: 'white',
             border: 'none',
             cursor: inputValue.trim() && !isLoading ? 'pointer' : 'not-allowed',
@@ -648,7 +555,7 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
 
       <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
         {renderButton(
-          isListening,
+          !isListening,
           handleMicToggle,
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
             <path d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
@@ -658,7 +565,7 @@ export const SmartInputSystem: React.FC<SmartInputSystemProps> = ({
         )}
 
         {renderButton(
-          isSpeaking,
+          !isSpeaking,
           handleSpeakerToggle,
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
             <path d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
