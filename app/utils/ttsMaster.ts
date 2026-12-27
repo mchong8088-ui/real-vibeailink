@@ -1,137 +1,161 @@
 // app/utils/ttsMaster.ts - SINGLE SOURCE OF TRUTH for all TTS
 
 let currentUtterance: SpeechSynthesisUtterance | null = null;
+let voicesCache: SpeechSynthesisVoice[] = [];
 
-// ============================================
-// INTRO MESSAGES (Michael & Teresa)
-// ============================================
-const getIntroMessage = (voiceLanguage: string): string => {
-  switch (voiceLanguage) {
+const normalize = (value: string) => value.toLowerCase().replace(/[\s()-]/g, '');
+
+const CANTONESE_NAMES = ['aasing', 'sinji', 'sin-ji', '善怡', 'danny', 'google 粵語'];
+const MANDARIN_NAMES = ['tingting', 'ting-ting', '婷婷', 'han', 'lili', 'tiantian', 'google 普通話'];
+const TAIWANESE_NAMES = ['meijia', 'mei-jia', '美佳', 'google 國語'];
+const ENGLISH_NAMES = ['samantha', 'alex', 'daniel', 'victoria', 'aaron'];
+
+const resolveCategory = (
+  voiceOrLang: string,
+  fallbackTextLang: string
+): 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English' => {
+  const v = (voiceOrLang || '').trim();
+  const lower = v.toLowerCase();
+  const norm = normalize(v);
+
+  if (
+    lower === 'cantonese' ||
+    lower === 'zh-hk' ||
+    lower === 'yue' ||
+    CANTONESE_NAMES.some(n => norm.includes(normalize(n)))
+  ) {
+    return 'Cantonese';
+  }
+  if (
+    lower === 'taiwanese' ||
+    lower === 'zh-tw' ||
+    TAIWANESE_NAMES.some(n => norm.includes(normalize(n)))
+  ) {
+    return 'Taiwanese';
+  }
+  if (
+    lower === 'mandarin' ||
+    lower === 'zh-cn' ||
+    MANDARIN_NAMES.some(n => norm.includes(normalize(n)))
+  ) {
+    return 'Mandarin';
+  }
+  if (lower === 'english' || lower.startsWith('en')) {
+    return 'English';
+  }
+
+  if (fallbackTextLang === 'Traditional Chinese' || fallbackTextLang === 'Cantonese') return 'Cantonese';
+  if (fallbackTextLang === 'Simplified Chinese' || fallbackTextLang === 'Mandarin') return 'Mandarin';
+  return 'English';
+};
+
+const getIntroMessage = (category: 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English'): string => {
+  switch (category) {
     case 'Cantonese':
-      return "你好，我哋係米高和杜麗莎，你嘅財務和市場分析員，好高興為你服務。";
+      return '你好，我哋係米高和杜麗莎，你嘅財務和市場分析員，好高興為你服務。';
     case 'Mandarin':
-      return "你好，我们是米高和杜丽莎，你的财务和市场分析师，很高兴为你服务。";
+      return '你好，我们是米高和杜丽莎，你的财务和市场分析师，很高兴为你服务。';
     case 'Taiwanese':
-      return "你好，我們是米高和杜麗莎，你的財務和市場分析員，很高興為你服務。";
+      return '你好，我們是米高和杜麗莎，你的財務和市場分析員，很高興為你服務。';
     default:
-      return "Hello, this is Michael and Teresa, your Finance and Market Analysts, glad to give you the service.";
+      return 'Hello, this is Michael and Teresa, your Finance and Market Analysts, glad to give you the service.';
   }
 };
 
-// ============================================
-// VOICE LOADING & DETECTION
-// ============================================
 const isIOS = (): boolean => {
   if (typeof window === 'undefined') return false;
   return /iPad|iPhone|iPod/.test(navigator.userAgent);
 };
 
-const waitForVoices = (): Promise<SpeechSynthesisVoice[]> => {
+const waitForVoices = (timeoutMs = 1500): Promise<SpeechSynthesisVoice[]> => {
   return new Promise((resolve) => {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       resolve([]);
       return;
     }
-    
-    const checkVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) {
-        console.log(`✅ Voices ready: ${voices.length} voices`);
-        resolve(voices);
-      } else {
-        setTimeout(checkVoices, 100);
-      }
+
+    const immediate = window.speechSynthesis.getVoices();
+    if (immediate.length > 0) {
+      voicesCache = immediate;
+      resolve(immediate);
+      return;
+    }
+
+    let settled = false;
+    const finish = (list: SpeechSynthesisVoice[]) => {
+      if (settled) return;
+      settled = true;
+      window.speechSynthesis.removeEventListener('voiceschanged', onChanged);
+      if (list.length > 0) voicesCache = list;
+      resolve(list.length > 0 ? list : voicesCache);
     };
-    
-    checkVoices();
-    
-    window.speechSynthesis.onvoiceschanged = () => {
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) {
-        resolve(voices);
-      }
+
+    const onChanged = () => {
+      const loaded = window.speechSynthesis.getVoices();
+      if (loaded.length > 0) finish(loaded);
     };
-    
-    setTimeout(() => {
-      const voices = window.speechSynthesis.getVoices();
-      resolve(voices);
-    }, 2000);
+
+    window.speechSynthesis.addEventListener('voiceschanged', onChanged);
+    setTimeout(() => finish(window.speechSynthesis.getVoices()), timeoutMs);
   });
 };
 
-const refreshVoices = (): SpeechSynthesisVoice[] => {
-  if (typeof window === 'undefined') return [];
-  return window.speechSynthesis.getVoices();
+const pickVoice = (
+  voices: SpeechSynthesisVoice[],
+  voicePreference: string,
+  category: 'Cantonese' | 'Mandarin' | 'Taiwanese' | 'English'
+): SpeechSynthesisVoice | null => {
+  if (!voices.length) return null;
+
+  const prefNorm = normalize(voicePreference || '');
+  if (prefNorm && !prefNorm.startsWith('auto')) {
+    const exact = voices.find(v => normalize(v.name) === prefNorm);
+    if (exact) return exact;
+
+    const partial = voices.find(v => normalize(v.name).includes(prefNorm));
+    if (partial) return partial;
+  }
+
+  if (category === 'Cantonese') {
+    return (
+      voices.find(v => CANTONESE_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
+      voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
+      voices.find(v => /zh-tw/i.test(v.lang)) ||
+      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
+      null
+    );
+  }
+
+  if (category === 'Taiwanese') {
+    return (
+      voices.find(v => TAIWANESE_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
+      voices.find(v => /zh-tw/i.test(v.lang)) ||
+      voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
+      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
+      null
+    );
+  }
+
+  if (category === 'Mandarin') {
+    return (
+      voices.find(v => MANDARIN_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
+      voices.find(v => /zh-cn/i.test(v.lang)) ||
+      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
+      null
+    );
+  }
+
+  return (
+    voices.find(v => ENGLISH_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
+    voices.find(v => v.lang.toLowerCase().startsWith('en')) ||
+    voices[0] ||
+    null
+  );
 };
 
-const getBestVoice = async (voiceLanguage: string): Promise<SpeechSynthesisVoice | null> => {
-  const voices = await waitForVoices();
-  
-  console.log(`🎤 Looking for ${voiceLanguage} voice`);
-  
-  const chineseVoices = voices.filter(v => v.lang.startsWith('zh-'));
-  console.log('=== Chinese voices available ===');
-  chineseVoices.forEach(v => {
-    console.log(`Name: "${v.name}", Lang: "${v.lang}", URI: "${v.voiceURI}"`);
-  });
-  
-  if (voiceLanguage === 'Mandarin') {
-    let voice = chineseVoices.find(v => v.name === '婷婷');
-    if (!voice) voice = chineseVoices.find(v => v.name === 'Ting-Ting');
-    if (!voice) voice = chineseVoices.find(v => v.lang === 'zh-CN');
-    if (!voice) voice = chineseVoices.find(v => v.lang.startsWith('zh-CN'));
-    
-    if (voice) {
-      console.log(`✅ SELECTED Mandarin: "${voice.name}" (${voice.lang})`);
-      return voice;
-    }
-  }
-  
-  if (voiceLanguage === 'Taiwanese') {
-    let voice = chineseVoices.find(v => v.name === '美佳');
-    if (!voice) voice = chineseVoices.find(v => v.name === 'Mei-Jia');
-    if (!voice) voice = chineseVoices.find(v => v.lang === 'zh-TW');
-    
-    if (voice) {
-      console.log(`✅ SELECTED Taiwanese: "${voice.name}" (${voice.lang})`);
-      return voice;
-    }
-    const mandarinVoice = chineseVoices.find(v => v.lang === 'zh-CN');
-    if (mandarinVoice) {
-      console.log(`⚠️ Fallback to Mandarin for Taiwanese`);
-      return mandarinVoice;
-    }
-  }
-  
-  if (voiceLanguage === 'Cantonese') {
-    let voice = chineseVoices.find(v => v.name === '善怡');
-    if (!voice) voice = chineseVoices.find(v => v.name === 'Sin-ji');
-    if (!voice) voice = chineseVoices.find(v => v.lang === 'zh-HK');
-    
-    if (voice) {
-      console.log(`✅ SELECTED Cantonese: "${voice.name}" (${voice.lang})`);
-      return voice;
-    }
-  }
-  
-  if (voiceLanguage === 'English') {
-    let voice = voices.find(v => v.lang === 'en-US');
-    if (voice) {
-      console.log(`✅ SELECTED English: "${voice.name}"`);
-      return voice;
-    }
-  }
-  
-  console.log(`❌ No voice found for ${voiceLanguage}`);
-  return null;
-};
-
-// ============================================
-// TEXT CLEANING
-// ============================================
 const cleanTextForTTS = (text: string, textLanguage: string): string => {
   let result = text;
-  
+
   result = result.replace(/[\u{1F600}-\u{1F6FF}]/gu, '');
   result = result.replace(/[\u{1F300}-\u{1F5FF}]/gu, '');
   result = result.replace(/[⭐📈📉📊⚠️✅📋🔗📤▶▼]/g, '');
@@ -140,34 +164,30 @@ const cleanTextForTTS = (text: string, textLanguage: string): string => {
   result = result.replace(/[:：]/g, ' ');
   result = result.replace(/(\d+\.?\d*)\s*-\s*(\d+\.?\d*)/g, '$1至$2');
   result = result.replace(/\s*-\s*/g, ' ');
-  
+
   if (textLanguage === 'Traditional Chinese') {
-    result = result.replace(/(\d+)%/, '$1 個巴仙');
-    result = result.replace(/-(\d+\.\d+)%/, '負 $1 個巴仙');
-    result = result.replace(/\$/g, '美元');
     result = result.replace(/HK\$/g, '港幣');
     result = result.replace(/NT\$/g, '新台幣');
-  } else if (textLanguage === 'Simplified Chinese') {
-    result = result.replace(/(\d+)%/, '$1 百分之');
-    result = result.replace(/-(\d+\.\d+)%/, '负 $1 百分之');
     result = result.replace(/\$/g, '美元');
+    result = result.replace(/-(\d+\.\d+)%/g, '負 $1 個巴仙');
+    result = result.replace(/(\d+)%/g, '$1 個巴仙');
+  } else if (textLanguage === 'Simplified Chinese') {
     result = result.replace(/HK\$/g, '港币');
     result = result.replace(/NT\$/g, '新台币');
+    result = result.replace(/\$/g, '美元');
+    result = result.replace(/-(\d+\.\d+)%/g, '负 $1 百分之');
+    result = result.replace(/(\d+)%/g, '$1 百分之');
   } else {
-    result = result.replace(/(\d+)%/, '$1 percent');
-    result = result.replace(/-(\d+\.\d+)%/, 'minus $1 percent');
-    result = result.replace(/\$/g, 'US dollars');
     result = result.replace(/HK\$/g, 'Hong Kong dollars');
     result = result.replace(/NT\$/g, 'New Taiwan dollars');
+    result = result.replace(/\$/g, 'US dollars');
+    result = result.replace(/-(\d+\.\d+)%/g, 'minus $1 percent');
+    result = result.replace(/(\d+)%/g, '$1 percent');
   }
-  
-  result = result.replace(/\s+/g, ' ');
-  return result.trim();
+
+  return result.replace(/\s+/g, ' ').trim();
 };
 
-// ============================================
-// MAIN SPEECH FUNCTION
-// ============================================
 export async function speak(
   text: string,
   textLanguage: string,
@@ -175,92 +195,67 @@ export async function speak(
   onEnd?: () => void,
   skipIntro: boolean = false
 ) {
-  if (typeof window === 'undefined' || !window.speechSynthesis) {
-    console.log('Speech synthesis not supported');
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onEnd?.();
     return;
   }
-  
-  if (currentUtterance) {
-    window.speechSynthesis.cancel();
-  }
-  
-  const intro = skipIntro ? '' : getIntroMessage(voiceLanguage);
+
+  const category = resolveCategory(voiceLanguage, textLanguage);
+  const intro = skipIntro ? '' : getIntroMessage(category);
   const cleanedText = cleanTextForTTS(text, textLanguage);
-  const fullText = intro ? `${intro} ${cleanedText}` : cleanedText;
-  
-  console.log(`🔊 Speaking (${voiceLanguage}): ${fullText.substring(0, 100)}...`);
-  
+  const fullText = (intro ? `${intro} ${cleanedText}` : cleanedText).slice(0, 1500);
+
+  window.speechSynthesis.cancel();
+
+  const voices = await waitForVoices();
+  const selectedVoice = pickVoice(voices, voiceLanguage, category);
+
   const utterance = new SpeechSynthesisUtterance(fullText);
-  
-  switch (voiceLanguage) {
-    case 'Cantonese':
-      utterance.lang = 'zh-HK';
-      break;
-    case 'Mandarin':
-      utterance.lang = 'zh-CN';
-      break;
-    case 'Taiwanese':
-      utterance.lang = 'zh-TW';
-      break;
-    default:
-      utterance.lang = 'en-US';
-  }
-  
-  const allVoices = window.speechSynthesis.getVoices();
-  let selectedVoice: SpeechSynthesisVoice | null = null;
-  
-  if (voiceLanguage === 'Cantonese') {
-    selectedVoice = allVoices.find(v => v.name === '善怡' || v.name === 'Sin-ji' || v.lang === 'zh-HK');
-  } else if (voiceLanguage === 'Mandarin') {
-    selectedVoice = allVoices.find(v => v.name === '婷婷' || v.name === 'Ting-Ting' || v.lang === 'zh-CN');
-  } else if (voiceLanguage === 'Taiwanese') {
-    selectedVoice = allVoices.find(v => v.name === '美佳' || v.name === 'Mei-Jia' || v.lang === 'zh-TW');
-  } else {
-    selectedVoice = allVoices.find(v => v.lang === 'en-US');
-  }
-  
+  utterance.lang =
+    category === 'Cantonese' ? 'zh-HK' :
+    category === 'Taiwanese' ? 'zh-TW' :
+    category === 'Mandarin' ? 'zh-CN' : 'en-US';
+
   if (selectedVoice) {
     utterance.voice = selectedVoice;
-    console.log(`✓ Selected voice: "${selectedVoice.name}" (${selectedVoice.lang})`);
-  } else {
-    console.log(`⚠️ No matching voice found for ${voiceLanguage}`);
+    utterance.lang = selectedVoice.lang || utterance.lang;
   }
-  
-  utterance.rate = 0.85;
+
+  utterance.rate = isIOS() ? 0.92 : 0.85;
   utterance.pitch = 1.0;
   utterance.volume = 1;
-  
+
   utterance.onend = () => {
-    currentUtterance = null;
+    if (currentUtterance === utterance) currentUtterance = null;
     onEnd?.();
   };
-  
+
   utterance.onerror = (event) => {
-    console.error('Speech error:', event);
-    currentUtterance = null;
+    if (event.error !== 'interrupted' && event.error !== 'canceled') {
+      console.error('Speech error:', event);
+    }
+    if (currentUtterance === utterance) currentUtterance = null;
     onEnd?.();
   };
-  
+
   currentUtterance = utterance;
-  
+
   setTimeout(() => {
-    window.speechSynthesis.speak(utterance);
-  }, 50);
+    if (currentUtterance === utterance) {
+      window.speechSynthesis.speak(utterance);
+    }
+  }, isIOS() ? 140 : 60);
 }
 
 export function stopSpeech() {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
     currentUtterance = null;
   }
 }
 
 export function initTTS() {
-  if (typeof window !== 'undefined' && window.speechSynthesis) {
-    const utterance = new SpeechSynthesisUtterance('');
-    utterance.volume = 0;
-    window.speechSynthesis.speak(utterance);
-    setTimeout(() => window.speechSynthesis.cancel(), 100);
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     waitForVoices();
   }
 }
@@ -272,8 +267,10 @@ export const speakWithLanguage = speak;
 export const speakWithBrowserSupport = speak;
 
 export const getAvailableVoices = (): SpeechSynthesisVoice[] => {
-  if (typeof window === 'undefined') return [];
-  return refreshVoices();
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const voices = window.speechSynthesis.getVoices();
+  if (voices.length > 0) voicesCache = voices;
+  return voices.length > 0 ? voices : voicesCache;
 };
 
 export const logAvailableVoices = () => {

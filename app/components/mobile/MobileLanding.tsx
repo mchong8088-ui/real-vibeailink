@@ -31,21 +31,28 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
   const [showRetentionModal, setShowRetentionModal] = useState(false);
   const [showDowngradeModal, setShowDowngradeModal] = useState(false);
   const [voiceLanguage, setVoiceLanguage] = useState<string>('English');
-  
-  // NEW: Modal states for the 4 green buttons
+
+  // Modal states for the 4 green buttons
   const [showVoiceProvider, setShowVoiceProvider] = useState(false);
   const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showWatchlistModal, setShowWatchlistModal] = useState(false);
 
   useEffect(() => {
-    const savedVoice = localStorage.getItem('preferredVoice');
-    if (savedVoice === 'Cantonese' || savedVoice === 'Mandarin' || savedVoice === 'Taiwanese' || savedVoice === 'English') {
+    const savedVoice = typeof localStorage !== 'undefined' ? localStorage.getItem('preferredVoice') : null;
+    if (savedVoice && savedVoice.trim() !== '') {
       setVoiceLanguage(savedVoice);
     } else {
       setVoiceLanguage('English');
     }
     initTTS();
   }, []);
+
+  const handleVoiceChange = (voice: string) => {
+    setVoiceLanguage(voice);
+    if (typeof localStorage !== 'undefined' && voice) {
+      localStorage.setItem('preferredVoice', voice);
+    }
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -150,7 +157,6 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
     return () => document.removeEventListener('click', handleClickOutside);
   }, [showUserMenu]);
 
-  // Get watchlist count for display
   const getWatchlistCount = () => {
     if (typeof window === 'undefined') return 0;
     try {
@@ -193,9 +199,9 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
           vibeAiLink
         </h1>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
-          <VoiceSelector 
+          <VoiceSelector
             currentVoice={voiceLanguage}
-            onVoiceChange={setVoiceLanguage}
+            onVoiceChange={handleVoiceChange}
             mode="voice"
           />
           <LanguageToggle currentLang={langKey} onLangChange={setLangKey} />
@@ -407,27 +413,24 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         </div>
       </div>
 
-      {/* ============================================================
-          BOTTOM CONTROLS - 4 GREEN BUTTONS
-          ============================================================ */}
-      <div style={{ 
-        backgroundColor: 'white', 
-        borderTop: '1px solid #E5E7EB', 
-        padding: '8px 12px', 
-        paddingBottom: 'max(8px, env(safe-area-inset-bottom))', 
-        flexShrink: 0, 
-        zIndex: 20, 
-        width: '100%', 
-        boxSizing: 'border-box' 
+      {/* Bottom Controls - 4 Green Buttons */}
+      <div style={{
+        backgroundColor: 'white',
+        borderTop: '1px solid #E5E7EB',
+        padding: '8px 12px',
+        paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
+        flexShrink: 0,
+        zIndex: 20,
+        width: '100%',
+        boxSizing: 'border-box'
       }}>
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: '1fr 1fr 1fr 1fr', 
-          gap: '6px', 
-          marginBottom: '8px' 
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr 1fr 1fr',
+          gap: '6px',
+          marginBottom: '8px'
         }}>
-          {/* Voice Provider Button */}
-          <button 
+          <button
             onClick={() => setShowVoiceProvider(true)}
             style={{
               backgroundColor: '#10B981',
@@ -449,8 +452,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
             <span style={{ fontSize: '8px' }}>Voice</span>
           </button>
 
-          {/* AI Assistant Button */}
-          <button 
+          <button
             onClick={() => setShowAIAssistant(true)}
             style={{
               backgroundColor: '#10B981',
@@ -472,8 +474,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
             <span style={{ fontSize: '8px' }}>AI</span>
           </button>
 
-          {/* AI Enhancement Button - Navigate to analysis */}
-          <button 
+          <button
             onClick={() => onNavigate('analysis')}
             style={{
               backgroundColor: '#10B981',
@@ -495,8 +496,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
             <span style={{ fontSize: '8px' }}>AI</span>
           </button>
 
-          {/* Watchlist Button */}
-          <button 
+          <button
             onClick={() => setShowWatchlistModal(true)}
             style={{
               backgroundColor: '#10B981',
@@ -556,11 +556,6 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         )}
       </div>
 
-      {/* ============================================================
-          MODALS
-          ============================================================ */}
-
-      {/* Voice Provider Modal */}
       <VoiceProviderModal
         isOpen={showVoiceProvider}
         onClose={() => setShowVoiceProvider(false)}
@@ -573,7 +568,6 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         langKey={langKey}
       />
 
-      {/* AI Assistant Modal */}
       <AIResearchAssistantModal
         isOpen={showAIAssistant}
         onClose={() => setShowAIAssistant(false)}
@@ -586,21 +580,18 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         langKey={langKey}
       />
 
-      {/* Watchlist Modal */}
       {showWatchlistModal && (
         <WatchlistModal
           isOpen={showWatchlistModal}
           onClose={() => setShowWatchlistModal(false)}
-          onSelectStock={(symbol) => {
+          onSelectStock={() => {
             setShowWatchlistModal(false);
             onNavigate('analysis');
-            // The symbol will be passed to the analysis page
           }}
           langKey={langKey}
         />
       )}
 
-      {/* Retention Modal */}
       {showRetentionModal && (
         <div style={{
           position: 'fixed',
@@ -627,7 +618,7 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <span style={{ fontSize: '48px' }}>💔</span>
               <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#1F2937', margin: '12px 0 8px 0' }}>
-                We're sad to see you go!
+                We&apos;re sad to see you go!
               </h3>
               <p style={{ fontSize: '13px', color: '#6B7280', margin: 0 }}>
                 Before you cancel, would you consider downgrading to a more affordable plan?
@@ -717,7 +708,6 @@ const MobileLanding: React.FC<MobileLandingProps> = ({
         </div>
       )}
 
-      {/* Downgrade Plan Modal */}
       <DowngradePlanModal
         isOpen={showDowngradeModal}
         onClose={() => setShowDowngradeModal(false)}

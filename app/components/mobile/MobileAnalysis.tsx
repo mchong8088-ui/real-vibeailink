@@ -39,7 +39,7 @@ const IOSVersionWarning = ({ voiceLanguage }: { voiceLanguage: string }) => {
     const iosMatch = ua.match(/OS (\d+)_/);
     const version = iosMatch ? parseInt(iosMatch[1], 10) : 0;
     setIosVersion(version);
-    
+
     const timer = setTimeout(() => setVisible(false), 10000);
     return () => clearTimeout(timer);
   }, []);
@@ -68,16 +68,16 @@ const IOSVersionWarning = ({ voiceLanguage }: { voiceLanguage: string }) => {
     }}>
       <span style={{ fontSize: '16px' }}>⚠️</span>
       <span style={{ flex: 1 }}>
-        Your iOS may have limited voice support for some languages. 
-        For better experience, please check your system voice settings: 
+        Your iOS may have limited voice support for some languages.
+        For better experience, please check your system voice settings:
         Settings &gt; Accessibility &gt; Spoken Content &gt; Voices &gt; Chinese
       </span>
-      <button 
+      <button
         onClick={() => setVisible(false)}
-        style={{ 
-          background: 'none', 
-          border: 'none', 
-          fontSize: '16px', 
+        style={{
+          background: 'none',
+          border: 'none',
+          fontSize: '16px',
           cursor: 'pointer',
           color: '#92400E',
           padding: '4px 8px',
@@ -121,8 +121,8 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
   const [watchlistItems, setWatchlistItems] = useState<string[]>([]);
   const [showRetentionModal, setShowRetentionModal] = useState(false);
   const [showDowngradeModal, setShowDowngradeModal] = useState(false);
-  
-  // NEW: Modal states for the 4 green buttons
+
+  // Modal states for the 4 green buttons
   const [showVoiceProvider, setShowVoiceProvider] = useState(false);
   const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showWatchlistModal, setShowWatchlistModal] = useState(false);
@@ -132,15 +132,22 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
     loadWatchlist();
   }, []);
 
-  // Load voice preference from localStorage
+  // Load any saved voice name or language from localStorage
   useEffect(() => {
-    const savedVoice = localStorage.getItem('preferredVoice');
-    if (savedVoice === 'Cantonese' || savedVoice === 'Mandarin' || savedVoice === 'Taiwanese' || savedVoice === 'English') {
+    const savedVoice = typeof localStorage !== 'undefined' ? localStorage.getItem('preferredVoice') : null;
+    if (savedVoice && savedVoice.trim() !== '') {
       setVoiceLanguage(savedVoice);
     } else {
       setVoiceLanguage(propVoiceLanguage);
     }
   }, [propVoiceLanguage]);
+
+  const handleVoiceChange = (voice: string) => {
+    setVoiceLanguage(voice);
+    if (typeof localStorage !== 'undefined' && voice) {
+      localStorage.setItem('preferredVoice', voice);
+    }
+  };
 
   // Close user menu when clicking outside
   useEffect(() => {
@@ -176,7 +183,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
   useEffect(() => {
     if (analysisData?.summary && isSpeakerActive && !isPaused) {
       console.log("🔊 SPEECH TRIGGERED - Voice:", voiceLanguage);
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (utteranceRef.current) {
           window.speechSynthesis.cancel();
         }
@@ -184,6 +191,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
           utteranceRef.current = null;
         });
       }, 100);
+      return () => clearTimeout(timer);
     }
     return () => {
       if (utteranceRef.current) {
@@ -210,12 +218,12 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         recognitionInstance.continuous = false;
         recognitionInstance.interimResults = false;
         recognitionInstance.lang = langKey === 'Traditional Chinese' ? 'zh-TW' : langKey === 'Simplified Chinese' ? 'zh-CN' : 'en-US';
-        
+
         recognitionInstance.onresult = (event: any) => {
           setInputValue(event.results[0][0].transcript);
           setIsListening(false);
         };
-        
+
         recognitionInstance.onerror = () => setIsListening(false);
         recognitionInstance.onend = () => setIsListening(false);
         setRecognition(recognitionInstance);
@@ -236,146 +244,146 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
   };
 
   const reFetchAnalysis = async (symbol: string) => {
-  if (!symbol) return;
-  setIsLoading(true);
-  try {
-    const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        message: symbol, 
-        language: langKey,
-        useAI: useAIEnhancement
-      }),
-    });
-    const data = await response.json();
-    setAnalysisData({
-      symbol: symbol,
-      summary: data.text || data.summary,
-      price: data.price || "N/A",
-      rsi: data.rsi || "N/A",
-      macd: data.macd || "N/A",
-      marketCap: data.marketCap || "N/A",
-      peRatio: data.peRatio || "N/A",
-      volume: data.volume || "N/A",
-      historical: data.historical || [],
-      change: data.change,
-      changePercent: data.changePercent,
-      companyName: data.companyName,
-      currency: data.currency,
-      sma20: data.sma20,
-      sma50: data.sma50,
-      volatility: data.volatility,
-      avgVolume: data.avgVolume,
-      dayLow: data.dayLow,
-      dayHigh: data.dayHigh,
-      specificAnalysis: data.specificAnalysis,
-      stockScore: data.stockScore,  // ✅ ADD THIS
-      scoreText: data.scoreText,    // ✅ ADD THIS (optional)
-    });
-  } catch (error) {
-    console.error('Re-fetch error:', error);
-  } finally {
-    setIsLoading(false);
-    setIsLanguageSwitching(false);
-  }
-};
+    if (!symbol) return;
+    setIsLoading(true);
+    try {
+      const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: symbol,
+          language: langKey,
+          useAI: useAIEnhancement
+        }),
+      });
+      const data = await response.json();
+      setAnalysisData({
+        symbol: symbol,
+        summary: data.text || data.summary,
+        price: data.price || "N/A",
+        rsi: data.rsi || "N/A",
+        macd: data.macd || "N/A",
+        marketCap: data.marketCap || "N/A",
+        peRatio: data.peRatio || "N/A",
+        volume: data.volume || "N/A",
+        historical: data.historical || [],
+        change: data.change,
+        changePercent: data.changePercent,
+        companyName: data.companyName,
+        currency: data.currency,
+        sma20: data.sma20,
+        sma50: data.sma50,
+        volatility: data.volatility,
+        avgVolume: data.avgVolume,
+        dayLow: data.dayLow,
+        dayHigh: data.dayHigh,
+        specificAnalysis: data.specificAnalysis,
+        stockScore: data.stockScore,
+        scoreText: data.scoreText,
+      });
+    } catch (error) {
+      console.error('Re-fetch error:', error);
+    } finally {
+      setIsLoading(false);
+      setIsLanguageSwitching(false);
+    }
+  };
 
   const handleAnalyze = async () => {
-  if (!inputValue.trim()) return;
-  
-  if (!user) {
-    const msg = langKey === 'Traditional Chinese' ? '請先登入' : 
-                langKey === 'Simplified Chinese' ? '请先登录' : 
-                'Please login first';
-    alert(msg);
-    onAuthOpen();
-    return;
-  }
-  
-  if (profile && profile.credits <= 0) {
-    const msg = langKey === 'Traditional Chinese' ? '積分不足，是否升級計劃？' : 
-                langKey === 'Simplified Chinese' ? '积分不足，是否升级计划？' : 
-                'Insufficient credits. Would you like to upgrade?';
-    const confirmUpgrade = confirm(msg);
-    if (confirmUpgrade && onNavigate) {
-      onNavigate('content', { view: 'pricing' });
+    if (!inputValue.trim()) return;
+
+    if (!user) {
+      const msg = langKey === 'Traditional Chinese' ? '請先登入' :
+                  langKey === 'Simplified Chinese' ? '请先登录' :
+                  'Please login first';
+      alert(msg);
+      onAuthOpen();
+      return;
     }
-    return;
-  }
-  
-  setIsLoading(true);
-  try {
-    const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        message: inputValue.trim(), 
-        language: langKey,
-        useAI: useAIEnhancement
-      }),
-    });
-    
-    const data = await response.json();
-    
-    if (!data.success) {
-      throw new Error(data.summary || 'Analysis failed');
+
+    if (profile && profile.credits <= 0) {
+      const msg = langKey === 'Traditional Chinese' ? '積分不足，是否升級計劃？' :
+                  langKey === 'Simplified Chinese' ? '积分不足，是否升级计划？' :
+                  'Insufficient credits. Would you like to upgrade?';
+      const confirmUpgrade = confirm(msg);
+      if (confirmUpgrade && onNavigate) {
+        onNavigate('content', { view: 'pricing' });
+      }
+      return;
     }
-    
-    setAnalysisData({
-      symbol: data.symbol || inputValue.trim().toUpperCase(),
-      summary: data.text || data.summary,
-      price: data.price,
-      change: data.change,
-      changePercent: data.changePercent,
-      companyName: data.companyName,
-      currency: data.currency,
-      rsi: data.rsi,
-      macd: data.macd,
-      trend: data.trend,
-      marketCap: data.marketCap || "N/A",
-      peRatio: data.peRatio || "N/A",
-      volume: data.volume || "N/A",
-      historical: data.historical || [],
-      sma20: data.sma20,
-      sma50: data.sma50,
-      volatility: data.volatility,
-      avgVolume: data.avgVolume,
-      dayLow: data.dayLow,
-      dayHigh: data.dayHigh,
-      specificAnalysis: data.specificAnalysis,
-      stockScore: data.stockScore,  // ✅ ADD THIS
-      scoreText: data.scoreText,    // ✅ ADD THIS (optional)
-    });
-  } catch (error) {
-    console.error('Analysis error:', error);
-    const errorMsg = langKey === 'Traditional Chinese' ? `無法分析 ${inputValue.trim().toUpperCase()}，請重新輸入正確的股票代號。` :
-                     langKey === 'Simplified Chinese' ? `无法分析 ${inputValue.trim().toUpperCase()}，请重新输入正确的股票代码。` :
-                     `Unable to analyze ${inputValue.trim().toUpperCase()}. Please try to enter a correct stock symbol again.`;
-    
-    setAnalysisData({ 
-      symbol: inputValue.trim().toUpperCase(), 
-      summary: errorMsg,
-      price: "N/A",
-      change: null,
-      changePercent: null,
-      companyName: null,
-      currency: null,
-      rsi: "N/A",
-      macd: "N/A",
-      trend: "N/A",
-      marketCap: "N/A",
-      peRatio: "N/A",
-      volume: "N/A",
-      historical: [],
-      stockScore: null,  // ✅ ADD THIS
-    });
-  } finally {
-    setIsLoading(false);
-  }
-};
+
+    setIsLoading(true);
+    try {
+      const endpoint = useAIEnhancement ? '/api/chat/ai-enhanced' : '/api/chat';
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: inputValue.trim(),
+          language: langKey,
+          useAI: useAIEnhancement
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!data.success) {
+        throw new Error(data.summary || 'Analysis failed');
+      }
+
+      setAnalysisData({
+        symbol: data.symbol || inputValue.trim().toUpperCase(),
+        summary: data.text || data.summary,
+        price: data.price,
+        change: data.change,
+        changePercent: data.changePercent,
+        companyName: data.companyName,
+        currency: data.currency,
+        rsi: data.rsi,
+        macd: data.macd,
+        trend: data.trend,
+        marketCap: data.marketCap || "N/A",
+        peRatio: data.peRatio || "N/A",
+        volume: data.volume || "N/A",
+        historical: data.historical || [],
+        sma20: data.sma20,
+        sma50: data.sma50,
+        volatility: data.volatility,
+        avgVolume: data.avgVolume,
+        dayLow: data.dayLow,
+        dayHigh: data.dayHigh,
+        specificAnalysis: data.specificAnalysis,
+        stockScore: data.stockScore,
+        scoreText: data.scoreText,
+      });
+    } catch (error) {
+      console.error('Analysis error:', error);
+      const errorMsg = langKey === 'Traditional Chinese' ? `無法分析 ${inputValue.trim().toUpperCase()}，請重新輸入正確的股票代號。` :
+                       langKey === 'Simplified Chinese' ? `无法分析 ${inputValue.trim().toUpperCase()}，请重新输入正确的股票代码。` :
+                       `Unable to analyze ${inputValue.trim().toUpperCase()}. Please try to enter a correct stock symbol again.`;
+
+      setAnalysisData({
+        symbol: inputValue.trim().toUpperCase(),
+        summary: errorMsg,
+        price: "N/A",
+        change: null,
+        changePercent: null,
+        companyName: null,
+        currency: null,
+        rsi: "N/A",
+        macd: "N/A",
+        trend: "N/A",
+        marketCap: "N/A",
+        peRatio: "N/A",
+        volume: "N/A",
+        historical: [],
+        stockScore: null,
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleMicToggle = () => {
     if (recognition && !isListening) {
@@ -408,7 +416,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
 
   const handlePauseToggle = () => {
     if (!analysisData?.summary) return;
-    
+
     if (isSpeakerActive && !isPaused) {
       stopSpeaking();
       setIsPaused(true);
@@ -426,10 +434,10 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
       const response = await fetch('/api/billing/create-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          priceId, 
-          userId: user?.id, 
-          successUrl: `${window.location.origin}/success`, 
+        body: JSON.stringify({
+          priceId,
+          userId: user?.id,
+          successUrl: `${window.location.origin}/success`,
           cancelUrl: window.location.href,
           planId: planId
         }),
@@ -440,8 +448,8 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
       } else {
         alert('No checkout URL returned');
       }
-    } catch (error) { 
-      alert('Unable to process payment.'); 
+    } catch (error) {
+      alert('Unable to process payment.');
     }
   };
 
@@ -451,10 +459,10 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
       fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          url: sourceData, 
+        body: JSON.stringify({
+          url: sourceData,
           language: langKey,
-          useAI: useAIEnhancement 
+          useAI: useAIEnhancement
         }),
       }).then(response => response.json()).then(data => {
         setAnalysisData((prev: any) => ({ ...prev, summary: prev?.summary + "\n\n📎 URL Analysis:\n" + (data.text || "URL analysis completed.") }));
@@ -488,42 +496,33 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
 
   const displayLegalTitle = legalTitle || undefined;
 
-  // Watchlist add function for mobile
   const addToWatchlist = () => {
     const symbol = analysisData?.symbol;
-    if (!symbol) {
-      console.log('No symbol to add');
-      return;
-    }
-    
+    if (!symbol) return;
+
     try {
-      console.log(`Adding ${symbol} to watchlist...`);
-      
       const saved = localStorage.getItem('stockWatchlist');
       let watchlist: string[] = saved ? JSON.parse(saved) : [];
-      console.log('Current watchlist:', watchlist);
-      
+
       if (watchlist.includes(symbol)) {
         setWatchlistMessage(`⚠️ ${symbol} is already in your watchlist!`);
         setTimeout(() => setWatchlistMessage(null), 3000);
         return;
       }
-      
+
       if (watchlist.length >= 10) {
         setWatchlistMessage(`⚠️ Watchlist limit reached (max 10 stocks).`);
         setTimeout(() => setWatchlistMessage(null), 3000);
         return;
       }
-      
+
       watchlist.push(symbol);
       localStorage.setItem('stockWatchlist', JSON.stringify(watchlist));
-      console.log(`✅ ${symbol} added to watchlist`);
       setWatchlistCount(watchlist.length);
       setWatchlistItems(watchlist);
       setWatchlistMessage(`✅ ${symbol} added to your watchlist!`);
-      
+
       setTimeout(() => setWatchlistMessage(null), 3000);
-      
     } catch (error) {
       console.error('Error adding to watchlist:', error);
       setWatchlistMessage(`⚠️ Error adding ${symbol} to watchlist`);
@@ -531,7 +530,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
     }
   };
 
-  // Remove from watchlist
   const removeFromWatchlist = (symbol: string) => {
     try {
       const updated = watchlistItems.filter(item => item !== symbol);
@@ -545,7 +543,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
     }
   };
 
-  // Analyze a symbol from watchlist
   const analyzeWatchlistItem = (symbol: string) => {
     setInputValue(symbol);
     if (onNavigate) {
@@ -559,7 +556,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', backgroundColor: '#f5f5f5', overflow: 'hidden', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       <IOSVersionWarning voiceLanguage={voiceLanguage} />
-      
+
       <div style={{ backgroundColor: 'white', padding: '8px 12px', borderBottom: '1px solid #E5E7EB', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, zIndex: 20, width: '100%', boxSizing: 'border-box' }}>
         <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#4B5563', background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0', minWidth: '44px' }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
@@ -567,13 +564,13 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         </button>
         <h2 style={{ fontSize: '15px', fontWeight: '600', color: '#1F2937', margin: 0 }}>{getTitle()}</h2>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <VoiceSelector 
+          <VoiceSelector
             currentVoice={voiceLanguage}
-            onVoiceChange={setVoiceLanguage}
+            onVoiceChange={handleVoiceChange}
             mode="voice"
           />
           <LanguageToggle currentLang={langKey} onLangChange={setLangKey} />
-          
+
           {user ? (
             <div className="user-menu-container" style={{ position: 'relative' }}>
               <button
@@ -607,7 +604,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                   {user?.email?.split('@')[0] || 'User'}
                 </span>
               </button>
-              
+
               {showUserMenu && (
                 <div style={{
                   position: 'absolute',
@@ -731,39 +728,39 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
           )}
         </div>
       </div>
-      
+
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', padding: '12px', backgroundColor: '#F9FAFB', minHeight: 0 }}>
         {displayLegalTitle && <div style={{ backgroundColor: 'white', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}><div style={{ fontSize: '12px', color: '#4B5563', lineHeight: 1.4 }}>{footerContent[displayLegalTitle]?.[langKey === "Traditional Chinese" ? "粵語 (繁體中文)" : langKey] || "Content coming soon..."}</div></div>}
         {topicId === 'pricing' && (
           <div style={{ backgroundColor: 'white', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
-            <PricingModal 
-              isOpen={true} 
-              onClose={onBack} 
-              user={user} 
-              profile={profile} 
-              onSelectPlan={handleSelectPlan} 
-              showRetentionOnly={false} 
-              langKey={langKey} 
+            <PricingModal
+              isOpen={true}
+              onClose={onBack}
+              user={user}
+              profile={profile}
+              onSelectPlan={handleSelectPlan}
+              showRetentionOnly={false}
+              langKey={langKey}
             />
           </div>
         )}
         {topicId === 'about' && <AboutSection lang={langKey} />}
         {topicId === 'features' && <FeaturesSection lang={langKey} />}
-        
+
         {/* Watchlist View */}
         {isWatchlistMode && !displayLegalTitle && (
           <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#1F2937' }}>
-                {langKey === 'Traditional Chinese' ? '📋 我的觀察清單' : 
-                 langKey === 'Simplified Chinese' ? '📋 我的观察清单' : 
+                {langKey === 'Traditional Chinese' ? '📋 我的觀察清單' :
+                 langKey === 'Simplified Chinese' ? '📋 我的观察清单' :
                  '📋 My Watchlist'}
               </h3>
               <span style={{ fontSize: '12px', color: '#6B7280', backgroundColor: '#F3F4F6', padding: '2px 10px', borderRadius: '12px' }}>
                 {watchlistCount} {langKey === 'Traditional Chinese' ? '個' : langKey === 'Simplified Chinese' ? '个' : 'items'}
               </span>
             </div>
-            
+
             {watchlistMessage && (
               <div style={{
                 marginBottom: '12px',
@@ -777,29 +774,25 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 {watchlistMessage}
               </div>
             )}
-            
+
             {watchlistItems.length === 0 ? (
-              <div style={{ 
-                textAlign: 'center', 
-                padding: '40px 20px',
-                color: '#9CA3AF'
-              }}>
+              <div style={{ textAlign: 'center', padding: '40px 20px', color: '#9CA3AF' }}>
                 <div style={{ fontSize: '48px', marginBottom: '12px' }}>📭</div>
                 <p style={{ fontSize: '14px', fontWeight: '500' }}>
-                  {langKey === 'Traditional Chinese' ? '你的觀察清單是空的' : 
-                   langKey === 'Simplified Chinese' ? '你的观察清单是空的' : 
+                  {langKey === 'Traditional Chinese' ? '你的觀察清單是空的' :
+                   langKey === 'Simplified Chinese' ? '你的观察清单是空的' :
                    'Your watchlist is empty'}
                 </p>
                 <p style={{ fontSize: '12px', marginTop: '4px' }}>
-                  {langKey === 'Traditional Chinese' ? '返回分析頁面添加股票到觀察清單' : 
-                   langKey === 'Simplified Chinese' ? '返回分析页面添加股票到观察清单' : 
+                  {langKey === 'Traditional Chinese' ? '返回分析頁面添加股票到觀察清單' :
+                   langKey === 'Simplified Chinese' ? '返回分析页面添加股票到观察清单' :
                    'Go back to analysis to add stocks'}
                 </p>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {watchlistItems.map((symbol, index) => (
-                  <div 
+                  <div
                     key={index}
                     style={{
                       display: 'flex',
@@ -827,8 +820,8 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                           fontWeight: '500'
                         }}
                       >
-                        {langKey === 'Traditional Chinese' ? '📊 分析' : 
-                         langKey === 'Simplified Chinese' ? '📊 分析' : 
+                        {langKey === 'Traditional Chinese' ? '📊 分析' :
+                         langKey === 'Simplified Chinese' ? '📊 分析' :
                          '📊 Analyze'}
                       </button>
                       <button
@@ -850,7 +843,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 ))}
               </div>
             )}
-            
+
             <button
               onClick={() => {
                 if (onNavigate) {
@@ -870,17 +863,16 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 fontWeight: '500'
               }}
             >
-              {langKey === 'Traditional Chinese' ? '← 返回分析' : 
-               langKey === 'Simplified Chinese' ? '← 返回分析' : 
+              {langKey === 'Traditional Chinese' ? '← 返回分析' :
+               langKey === 'Simplified Chinese' ? '← 返回分析' :
                '← Back to Analysis'}
             </button>
           </div>
         )}
-        
+
         {/* Analysis View */}
         {isAnalysisMode && !displayLegalTitle && (
           <>
-            {/* Watchlist Message */}
             {watchlistMessage && (
               <div style={{
                 marginBottom: '8px',
@@ -894,11 +886,10 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 {watchlistMessage}
               </div>
             )}
-            
-            {/* Add to Watchlist Button - Mobile Compact */}
+
             {analysisData?.symbol && user && (
-              <div style={{ 
-                display: 'flex', 
+              <div style={{
+                display: 'flex',
                 justifyContent: 'flex-end',
                 marginBottom: '8px',
                 padding: '0 4px'
@@ -924,26 +915,24 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 </button>
               </div>
             )}
-            
-            <StockAnalysisModule 
-              t={t} 
-              data={analysisData} 
-              isLoading={isLoading} 
-              langKey={langKey} 
+
+            <StockAnalysisModule
+              t={t}
+              data={analysisData}
+              isLoading={isLoading}
+              langKey={langKey}
               voiceLanguage={voiceLanguage}
             />
           </>
         )}
       </div>
-      
-      {/* Only show input controls in analysis mode */}
+
+      {/* Input controls in analysis mode */}
       {isAnalysisMode && !displayLegalTitle && (
         <div style={{ backgroundColor: 'white', borderTop: '1px solid #E5E7EB', padding: '10px 12px', paddingBottom: 'max(10px, env(safe-area-inset-bottom))', flexShrink: 0, zIndex: 20, width: '100%', boxSizing: 'border-box', position: 'relative' }}>
-          
-          {/* AI Enhancement Toggle - Integrated into the input area */}
-          <div style={{ 
-            marginBottom: '8px', 
-            padding: '6px 12px', 
+          <div style={{
+            marginBottom: '8px',
+            padding: '6px 12px',
             backgroundColor: useAIEnhancement ? '#FEF3C7' : '#F3F4F6',
             borderRadius: '8px',
             fontSize: '11px',
@@ -959,13 +948,13 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
                 style={{ width: '16px', height: '16px', cursor: 'pointer' }}
               />
               <span style={{ fontSize: '11px', fontWeight: '500', color: '#374151' }}>
-                {langKey === 'Traditional Chinese' ? '🤖 AI增強分析' : 
-                 langKey === 'Simplified Chinese' ? '🤖 AI增强分析' : 
+                {langKey === 'Traditional Chinese' ? '🤖 AI增強分析' :
+                 langKey === 'Simplified Chinese' ? '🤖 AI增强分析' :
                  '🤖 AI Enhancement'}
               </span>
               <span style={{ fontSize: '9px', color: '#6B7280' }}>
-                {langKey === 'Traditional Chinese' ? '(網關選項)' : 
-                 langKey === 'Simplified Chinese' ? '(网关选项)' : 
+                {langKey === 'Traditional Chinese' ? '(網關選項)' :
+                 langKey === 'Simplified Chinese' ? '(网关选项)' :
                  '(Gateway option)'}
               </span>
             </label>
@@ -975,59 +964,63 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
               </div>
             )}
           </div>
-          
+
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
             <button onClick={() => setIsMenuOpen(true)} style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#EF4444', color: 'white', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 'bold', flexShrink: 0 }}>+</button>
-            <input 
-              type="text" 
-              value={inputValue} 
-              onChange={(e) => setInputValue(e.target.value)} 
-              placeholder={exampleText} 
-              onKeyPress={(e) => e.key === 'Enter' && handleAnalyze()} 
-              style={{ flex: 1, padding: '10px 14px', fontSize: '14px', color: '#1F2937', backgroundColor: '#F3F4F6', borderRadius: '24px', border: '1px solid #E5E7EB', outline: 'none', minWidth: 0 }} 
+            <input
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder={exampleText}
+              onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
+              style={{ flex: 1, padding: '10px 14px', fontSize: '14px', color: '#1F2937', backgroundColor: '#F3F4F6', borderRadius: '24px', border: '1px solid #E5E7EB', outline: 'none', minWidth: 0 }}
             />
           </div>
-          
+
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
-            {renderButtonWithCross(isListening, handleMicToggle, 
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>, 
+            {renderButtonWithCross(isListening, handleMicToggle,
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>,
               '#3B82F6', '#EF4444'
             )}
-            
-            {renderButtonWithCross(isSpeakerActive, handleSpeakerToggle, 
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>, 
+
+            {renderButtonWithCross(isSpeakerActive, handleSpeakerToggle,
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>,
               '#EF4444', '#9CA3AF'
             )}
-            
-            {renderButtonWithCross(isPaused, handlePauseToggle, 
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>, 
+
+            {renderButtonWithCross(isPaused, handlePauseToggle,
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>,
               '#EF4444', '#9CA3AF'
             )}
-            
-            <button 
-              onClick={handleAnalyze} 
-              disabled={!inputValue.trim() || isLoading} 
-              style={{ 
-                flex: 1, 
-                height: '48px', 
-                borderRadius: '12px', 
-                display: 'flex', 
-                alignItems: 'center', 
-                justifyContent: 'center', 
-                backgroundColor: (inputValue.trim() && !isLoading) 
-                  ? (useAIEnhancement ? '#F59E0B' : '#22C55E') 
-                  : '#D1D5DB', 
-                color: 'white', 
-                border: 'none', 
-                cursor: (inputValue.trim() && !isLoading) ? 'pointer' : 'not-allowed', 
-                position: 'relative' 
+
+            <button
+              onClick={handleAnalyze}
+              disabled={!inputValue.trim() || isLoading}
+              style={{
+                flex: 1,
+                height: '48px',
+                borderRadius: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: (inputValue.trim() && !isLoading)
+                  ? (useAIEnhancement ? '#F59E0B' : '#22C55E')
+                  : '#D1D5DB',
+                color: 'white',
+                border: 'none',
+                cursor: (inputValue.trim() && !isLoading) ? 'pointer' : 'not-allowed',
+                position: 'relative'
               }}
             >
-              {isLoading 
-                ? (useAIEnhancement 
+              {isLoading
+                ? (useAIEnhancement
                     ? (langKey === 'Traditional Chinese' ? '🤖 AI思考中...' : langKey === 'Simplified Chinese' ? '🤖 AI思考中...' : '🤖 Thinking...')
                     : (langKey === 'Traditional Chinese' ? '分析中...' : langKey === 'Simplified Chinese' ? '分析中...' : 'Analyzing...'))
-                : (useAIEnhancement 
+                : (useAIEnhancement
                     ? (langKey === 'Traditional Chinese' ? '✨ AI分析' : langKey === 'Simplified Chinese' ? '✨ AI分析' : '✨ AI Analyze')
                     : (langKey === 'Traditional Chinese' ? '發送' : langKey === 'Simplified Chinese' ? '发送' : 'Send'))}
             </button>
@@ -1035,27 +1028,24 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         </div>
       )}
 
-      {/* ============================================================
-          BOTTOM CONTROLS - 4 GREEN BUTTONS
-          ============================================================ */}
-      <div style={{ 
-        backgroundColor: 'white', 
-        borderTop: '1px solid #E5E7EB', 
-        padding: '8px 12px', 
-        paddingBottom: 'max(8px, env(safe-area-inset-bottom))', 
-        flexShrink: 0, 
-        zIndex: 20, 
-        width: '100%', 
-        boxSizing: 'border-box' 
+      {/* Bottom Controls - 4 Green Buttons */}
+      <div style={{
+        backgroundColor: 'white',
+        borderTop: '1px solid #E5E7EB',
+        padding: '8px 12px',
+        paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
+        flexShrink: 0,
+        zIndex: 20,
+        width: '100%',
+        boxSizing: 'border-box'
       }}>
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: '1fr 1fr 1fr 1fr', 
-          gap: '6px', 
-          marginBottom: '8px' 
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr 1fr 1fr',
+          gap: '6px',
+          marginBottom: '8px'
         }}>
-          {/* Voice Provider Button */}
-          <button 
+          <button
             onClick={() => setShowVoiceProvider(true)}
             style={{
               backgroundColor: '#10B981',
@@ -1077,8 +1067,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
             <span style={{ fontSize: '8px' }}>Voice</span>
           </button>
 
-          {/* AI Assistant Button */}
-          <button 
+          <button
             onClick={() => setShowAIAssistant(true)}
             style={{
               backgroundColor: '#10B981',
@@ -1100,8 +1089,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
             <span style={{ fontSize: '8px' }}>AI</span>
           </button>
 
-          {/* AI Enhancement Toggle */}
-          <button 
+          <button
             onClick={() => setUseAIEnhancement(!useAIEnhancement)}
             style={{
               backgroundColor: useAIEnhancement ? '#059669' : '#10B981',
@@ -1123,8 +1111,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
             <span style={{ fontSize: '8px' }}>{useAIEnhancement ? 'ON' : 'OFF'}</span>
           </button>
 
-          {/* Watchlist Button */}
-          <button 
+          <button
             onClick={() => setShowWatchlistModal(true)}
             style={{
               backgroundColor: '#10B981',
@@ -1165,19 +1152,15 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
           </button>
         </div>
       </div>
-      
+
       <SourceMenu isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} onSelectSource={handleSourceSelect} langKey={langKey} />
 
-      {/* ============================================================
-          MODALS
-          ============================================================ */}
-
-      {/* Voice Provider Modal */}
       <VoiceProviderModal
         isOpen={showVoiceProvider}
         onClose={() => setShowVoiceProvider(false)}
         user={user}
         profile={profile}
+        initialScript={analysisData?.summary || ''}
         onUpgradePlan={() => {
           setShowVoiceProvider(false);
           if (onNavigate) {
@@ -1187,7 +1170,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         langKey={langKey}
       />
 
-      {/* AI Assistant Modal */}
       <AIResearchAssistantModal
         isOpen={showAIAssistant}
         onClose={() => setShowAIAssistant(false)}
@@ -1202,7 +1184,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         langKey={langKey}
       />
 
-      {/* Watchlist Modal */}
       {showWatchlistModal && (
         <WatchlistModal
           isOpen={showWatchlistModal}
@@ -1216,7 +1197,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         />
       )}
 
-      {/* Retention Modal */}
       {showRetentionModal && (
         <div style={{
           position: 'fixed',
@@ -1243,7 +1223,7 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <span style={{ fontSize: '48px' }}>💔</span>
               <h3 style={{ fontSize: '20px', fontWeight: 'bold', color: '#1F2937', margin: '12px 0 8px 0' }}>
-                We're sad to see you go!
+                We&apos;re sad to see you go!
               </h3>
               <p style={{ fontSize: '13px', color: '#6B7280', margin: 0 }}>
                 Before you cancel, would you consider downgrading to a more affordable plan?
@@ -1333,7 +1313,6 @@ const MobileAnalysis: React.FC<MobileAnalysisProps> = ({
         </div>
       )}
 
-      {/* Downgrade Plan Modal */}
       <DowngradePlanModal
         isOpen={showDowngradeModal}
         onClose={() => setShowDowngradeModal(false)}
