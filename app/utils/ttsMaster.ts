@@ -8,7 +8,7 @@ const normalize = (value: string) => value.toLowerCase().replace(/[\s()-]/g, '')
 const CANTONESE_NAMES = ['aasing', 'sinji', 'sin-ji', '善怡', 'danny', 'google 粵語'];
 const MANDARIN_NAMES = ['tingting', 'ting-ting', '婷婷', 'han', 'lili', 'tiantian', 'google 普通話'];
 const TAIWANESE_NAMES = ['meijia', 'mei-jia', '美佳', 'google 國語'];
-const ENGLISH_NAMES = ['samantha', 'alex', 'daniel', 'victoria', 'aaron'];
+const ENGLISH_NAMES = ['samantha', 'alex', 'daniel', 'victoria', 'aaron', 'nick'];
 
 const resolveCategory = (
   voiceOrLang: string,
@@ -108,7 +108,12 @@ const pickVoice = (
   if (!voices.length) return null;
 
   const prefNorm = normalize(voicePreference || '');
-  if (prefNorm && !prefNorm.startsWith('auto')) {
+  const isGenericCategory =
+    !prefNorm ||
+    prefNorm.startsWith('auto') ||
+    ['cantonese', 'mandarin', 'taiwanese', 'english'].includes(prefNorm);
+
+  if (!isGenericCategory) {
     const exact = voices.find(v => normalize(v.name) === prefNorm);
     if (exact) return exact;
 
@@ -121,7 +126,6 @@ const pickVoice = (
       voices.find(v => CANTONESE_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
       voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
       voices.find(v => /zh-tw/i.test(v.lang)) ||
-      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
       null
     );
   }
@@ -131,7 +135,6 @@ const pickVoice = (
       voices.find(v => TAIWANESE_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
       voices.find(v => /zh-tw/i.test(v.lang)) ||
       voices.find(v => /zh-hk|yue/i.test(v.lang)) ||
-      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
       null
     );
   }
@@ -140,15 +143,14 @@ const pickVoice = (
     return (
       voices.find(v => MANDARIN_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
       voices.find(v => /zh-cn/i.test(v.lang)) ||
-      voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
       null
     );
   }
 
+  // English: NEVER fall back to voices[0] (which can be Cantonese/Chinese)
   return (
     voices.find(v => ENGLISH_NAMES.some(n => normalize(v.name).includes(normalize(n)))) ||
-    voices.find(v => v.lang.toLowerCase().startsWith('en')) ||
-    voices[0] ||
+    voices.find(v => /^en[-_]/i.test(v.lang)) ||
     null
   );
 };
@@ -210,16 +212,20 @@ export async function speak(
   const voices = await waitForVoices();
   const selectedVoice = pickVoice(voices, voiceLanguage, category);
 
-  const utterance = new SpeechSynthesisUtterance(fullText);
-  utterance.lang =
+  const targetLang =
     category === 'Cantonese' ? 'zh-HK' :
     category === 'Taiwanese' ? 'zh-TW' :
     category === 'Mandarin' ? 'zh-CN' : 'en-US';
 
+  const utterance = new SpeechSynthesisUtterance(fullText);
+  utterance.lang = targetLang;
   if (selectedVoice) {
     utterance.voice = selectedVoice;
-    utterance.lang = selectedVoice.lang || utterance.lang;
   }
+
+  console.log(
+    `[TTS] pref="${voiceLanguage}" cat=${category} picked="${selectedVoice?.name || 'NONE'}" lang=${utterance.lang} totalVoices=${voices.length}`
+  );
 
   utterance.rate = isIOS() ? 0.92 : 0.85;
   utterance.pitch = 1.0;
